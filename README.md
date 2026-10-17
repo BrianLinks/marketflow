@@ -9,9 +9,11 @@ Early development. Implemented so far:
 - `packages/inventory`: append-only stock ledger, TTL reservations, idempotency, invariants (concurrency and property tests)
 - `packages/orders`: cart, order state machine, idempotent commands, all-or-nothing checkout
 - `packages/pricing`: promotions (percent, fixed, BOGO, stacking, caps), tax (inclusive/exclusive, multi-rate), tiered shipping
+- `packages/refunds`: partial returns, restocking fees, cancellation refunds, double-entry journal, reconciliation reports
+- `packages/concurrency`: per-key mutex and idempotency registry shared by the services
 
 ## Requirements
-Node.js 20 or newer.
+Node.js 22.12 or newer.
 
 ## Run
 ```bash
@@ -26,6 +28,8 @@ npm test
 - `packages/inventory`: stock ledger and reservations (no dependencies)
 - `packages/orders`: order lifecycle (depends on money; talks to inventory and payments through ports)
 - `packages/pricing`: pure pricing engine (depends on money)
+- `packages/refunds`: returns and the books (depends on money, concurrency)
+- `packages/concurrency`: small concurrency helpers (no dependencies)
 - `docs/adr`: architecture decision records
 
 ## Roadmap
