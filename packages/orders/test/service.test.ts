@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { money } from "@marketflow/money";
+import { InMemoryInventoryStore, InventoryService } from "@marketflow/inventory";
+import {
+  InMemoryOrderRepository, OrderError, OrderService, type PaymentPort, type PaymentRequest,
+  type PaymentResult,
+} from "../src/index.js";
+
+const usd = (n: number) => money(n, "USD");
+
+class FakePayments implements PaymentPort {
+  calls: PaymentRequest[] = [];
+  decline = false;
+  async charge(req: PaymentRequest): Promise<PaymentResult> {
+    await Promise.resolve(); // yield, so concurrent callers genuinely interleave
+    this.calls.push(req);
+    return this.decline
+      ? { status: "declined", reason: "card declined" }
+      : { status: "approved", reference: `pay-${this.calls.length}` };
+  }
+}
+
+let inventory: InventoryService;
+let payments: FakePayments;
+let orders: OrderService;
+
+beforeEach(() => {
+  inventory = new InventoryService(new InMemoryInventoryStore());
+  payments = new FakePayments();
+  orders = new OrderService({ orders: new InMemoryOrderRepository(), inventory, payments });
+});
+
+const code = (p: Promise<unknown>) =>
+  p.then(
+    () => "ok",
+    (e: unknown) => (e instanceof OrderError ? e.code : e instanceof Error && "code" in e ? String(e.code) : "other"),
+  );
+
+async function readyCart(id: string, lines: Array<[string, number, number]>) {
+  await orders.createCart(`${id}-create`, id, "USD");
+  for (const [sku, qty, price] of lines) await orders.addItem(`${id}-add-${sku}`, id, sku, qty, usd(price));
+}
+
+describe("happy path", () => {
+  it("moves cart -> reserved -> paid -> fulfilled and updates stock", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 3, 1000]]);
+    await orders.checkout("c1", "o1");
+    expect(await inventory.level("A")).toEqual({ onHand: 10, reserved: 3, available: 7 });
+    const paid = await orders.pay("p1", "o1");
+    expect(paid.paidAmount?.amount).toBe(3000);
+    const done = await orders.fulfill("f1", "o1");
+    expect(done.state).toBe("fulfilled");
+    expect(done.history.map((h) => h.to)).toEqual(["cart", "reserved", "paid", "fulfilled"]);
+    expect(await inventory.level("A")).toEqual({ onHand: 7, reserved: 0, available: 7 });
+  });
+});
+
+describe("guards", () => {
+  it("rejects out-of-order operations", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    expect(await code(orders.pay("p1", "o1"))).toBe("INVALID_TRANSITION");
+    expect(await code(orders.fulfill("f1", "o1"))).toBe("INVALID_TRANSITION");
+    expect(payments.calls).toHaveLength(0);
+  });
+  it("rejects empty carts, unknown orders and blank keys", async () => {
+    await orders.createCart("k0", "o1", "USD");
+    expect(await code(orders.checkout("k1", "o1"))).toBe("EMPTY_CART");
+    expect(await code(orders.checkout("k2", "ghost"))).toBe("NOT_FOUND");
+    expect(await code(orders.checkout(" ", "o1"))).toBe("INVALID_INPUT");
+  });
+  it("refuses a duplicate order id", async () => {
+    await orders.createCart("k1", "o1", "USD");
+    expect(await code(orders.createCart("k2", "o1", "USD"))).toBe("ALREADY_EXISTS");
+  });
+});
+
+describe("checkout is all-or-nothing", () => {
+  it("releases earlier lines when a later line is out of stock", async () => {
+    await inventory.receive("A", 5, "po");
+    await inventory.receive("B", 1, "po");
+    await readyCart("o1", [["A", 2, 100], ["B", 2, 100]]);
+    expect(await code(orders.checkout("c1", "o1"))).toBe("INSUFFICIENT_STOCK");
+    expect((await orders.get("o1"))?.state).toBe("cart");
+    expect(await inventory.level("A")).toEqual({ onHand: 5, reserved: 0, available: 5 });
+  });
+  it("can be retried after the cart is fixed", async () => {
+    await inventory.receive("A", 5, "po");
+    await inventory.receive("B", 1, "po");
+    await readyCart("o1", [["A", 2, 100], ["B", 2, 100]]);
+    await code(orders.checkout("c1", "o1"));
+    await orders.removeItem("rm", "o1", "B");
+    expect((await orders.checkout("c2", "o1")).state).toBe("reserved");
+  });
+});
+
+describe("payments", () => {
+  it("a decline keeps the order reserved and can be retried with a new key", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    await orders.checkout("c1", "o1");
+    payments.decline = true;
+    expect(await code(orders.pay("p1", "o1"))).toBe("PAYMENT_DECLINED");
+    expect((await orders.get("o1"))?.state).toBe("reserved");
+    payments.decline = false;
+    expect((await orders.pay("p2", "o1")).state).toBe("paid");
+  });
+});
+
+describe("cancellation", () => {
+  it("releases stock for a reserved order", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 2, 100]]);
+    await orders.checkout("c1", "o1");
+    const o = await orders.cancel("x1", "o1");
+    expect(o.refundDue).toBeNull();
+    expect((await inventory.level("A")).available).toBe(5);
+  });
+  it("flags the refund owed for a paid order", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 2, 250]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    const o = await orders.cancel("x1", "o1");
+    expect(o.state).toBe("cancelled");
+    expect(o.refundDue?.amount).toBe(500);
+    expect((await inventory.level("A")).available).toBe(5);
+  });
+  it("a fulfilled order cannot be cancelled but can be returned", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    await orders.fulfill("f1", "o1");
+    expect(await code(orders.cancel("x1", "o1"))).toBe("INVALID_TRANSITION");
+    expect((await orders.markReturned("r1", "o1")).state).toBe("returned");
+  });
+});
+
+describe("idempotency", () => {
+  it("repeating a pay request charges once and returns the same order", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    await orders.checkout("c1", "o1");
+    const a = await orders.pay("p1", "o1");
+    const b = await orders.pay("p1", "o1");
+    expect(b).toEqual(a);
+    expect(payments.calls).toHaveLength(1);
+  });
+  it("rejects a key reused for a different request", async () => {
+    await orders.createCart("k1", "o1", "USD");
+    expect(await code(orders.createCart("k1", "o2", "USD"))).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await code(orders.addItem("k1", "o1", "A", 1, usd(1)))).toBe("IDEMPOTENCY_CONFLICT");
+  });
+});
+
+describe("concurrency regressions", () => {
+  it("20 simultaneous retries of one pay request charge exactly once", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    await orders.checkout("c1", "o1");
+    await Promise.all(Array.from({ length: 20 }, () => orders.pay("same", "o1")));
+    expect(payments.calls).toHaveLength(1);
+  });
+
+  it("10 different pay requests for one order charge exactly once", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 1, 100]]);
+    await orders.checkout("c1", "o1");
+    const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => orders.pay(`p${i}`, "o1")));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(payments.calls).toHaveLength(1);
+  });
+
+  it("two orders racing for the last unit: exactly one wins", async () => {
+    await inventory.receive("LAST", 1, "po");
+    await readyCart("a", [["LAST", 1, 100]]);
+    await readyCart("b", [["LAST", 1, 100]]);
+    const results = await Promise.allSettled([orders.checkout("ca", "a"), orders.checkout("cb", "b")]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await inventory.level("LAST")).toEqual({ onHand: 1, reserved: 1, available: 0 });
+    expect(await inventory.verifyInvariants()).toEqual([]);
+  });
+
+  it("cancel racing fulfil on a paid order ends consistent", async () => {
+    await inventory.receive("A", 5, "po");
+    await readyCart("o1", [["A", 2, 100]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    await Promise.allSettled([orders.fulfill("f1", "o1"), orders.cancel("x1", "o1")]);
+    const o = await orders.get("o1");
+    expect(["fulfilled", "cancelled"]).toContain(o?.state);
+    expect(await inventory.verifyInvariants()).toEqual([]);
+    const level = await inventory.level("A");
+    expect(level.onHand).toBe(o?.state === "fulfilled" ? 3 : 5);
+    expect(level.reserved).toBe(0);
+  });
+});

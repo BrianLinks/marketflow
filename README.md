@@ -5,6 +5,9 @@ A locally runnable commerce and inventory engine: catalog, stock reservations, o
 ## Status
 Early development. Implemented so far:
 - `packages/money`: integer money, half-even rounding, remainder allocation (property-tested)
+- `packages/catalog`: categories, products, variants, append-only price history
+- `packages/inventory`: append-only stock ledger, TTL reservations, idempotency, invariants (concurrency and property tests)
+- `packages/orders`: cart, order state machine, idempotent commands, all-or-nothing checkout
 
 ## Requirements
 Node.js 20 or newer.
@@ -18,6 +21,9 @@ npm test
 
 ## Layout
 - `packages/money`: money primitives (no dependencies)
+- `packages/catalog`: catalog rules (depends on money)
+- `packages/inventory`: stock ledger and reservations (no dependencies)
+- `packages/orders`: order lifecycle (depends on money; talks to inventory and payments through ports)
 - `docs/adr`: architecture decision records
 
 ## Roadmap
