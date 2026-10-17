@@ -1,3 +1,4 @@
+import { IdempotencyRegistry, KeyedMutex } from "@marketflow/concurrency";
 import type { Money } from "@marketflow/money";
 import {
   addItem,
@@ -30,8 +31,10 @@ export class OrderService {
   private readonly inventory: InventoryPort;
   private readonly payments: PaymentPort;
   private readonly clock: () => Date;
-  private readonly locks = new Map<string, Promise<void>>();
-  private readonly seen = new Map<string, { fingerprint: string; result: Promise<Order> }>();
+  private readonly mutex = new KeyedMutex();
+  private readonly registry = new IdempotencyRegistry<Order>(
+    (key) => new OrderError("IDEMPOTENCY_CONFLICT", `key ${key} was used for a different request`),
+  );
 
   constructor(deps: OrderServiceDeps) {
     this.orders = deps.orders;
@@ -151,32 +154,6 @@ export class OrderService {
   private once(key: string, op: string, orderId: string, args: unknown[], fn: () => Promise<Order>): Promise<Order> {
     if (!key.trim()) return Promise.reject(new OrderError("INVALID_INPUT", "idempotency key is required"));
     const fingerprint = JSON.stringify([op, orderId, args]);
-    const prior = this.seen.get(key);
-    if (prior) {
-      return prior.fingerprint === fingerprint
-        ? prior.result
-        : Promise.reject(new OrderError("IDEMPOTENCY_CONFLICT", `key ${key} was used for a different request`));
-    }
-    const result = this.exclusive(orderId, fn);
-    this.seen.set(key, { fingerprint, result });
-    result.catch(() => {
-      if (this.seen.get(key)?.result === result) this.seen.delete(key);
-    });
-    return result;
-  }
-
-  private exclusive<T>(orderId: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.locks.get(orderId) ?? Promise.resolve();
-    const run = previous.then(fn);
-    const tail = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.locks.set(orderId, tail);
-    void tail.then(() => {
-      if (this.locks.get(orderId) === tail) this.locks.delete(orderId);
-    });
-    return run;
+    return this.registry.once(key, fingerprint, () => this.mutex.run(orderId, fn));
   }
 }
-
