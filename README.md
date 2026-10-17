@@ -8,6 +8,7 @@ Early development. Implemented so far:
 - `packages/catalog`: categories, products, variants, append-only price history
 - `packages/inventory`: append-only stock ledger, TTL reservations, idempotency, invariants (concurrency and property tests)
 - `packages/orders`: cart, order state machine, idempotent commands, all-or-nothing checkout
+- `packages/pricing`: promotions (percent, fixed, BOGO, stacking, caps), tax (inclusive/exclusive, multi-rate), tiered shipping
 
 ## Requirements
 Node.js 20 or newer.
@@ -24,6 +25,7 @@ npm test
 - `packages/catalog`: catalog rules (depends on money)
 - `packages/inventory`: stock ledger and reservations (no dependencies)
 - `packages/orders`: order lifecycle (depends on money; talks to inventory and payments through ports)
+- `packages/pricing`: pure pricing engine (depends on money)
 - `docs/adr`: architecture decision records
 
 ## Roadmap
