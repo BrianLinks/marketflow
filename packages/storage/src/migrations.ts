@@ -1,0 +1,87 @@
+import type { DatabaseSync } from "node:sqlite";
+import { StorageError } from "./errors.js";
+import { inTransaction } from "./transaction.js";
+
+export interface Migration {
+  readonly id: number;
+  readonly name: string;
+  readonly sql: string;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    id: 1,
+    name: "inventory ledger, reservations and orders",
+    sql: `
+CREATE TABLE stock_entries (
+  seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+  sku    TEXT    NOT NULL,
+  delta  INTEGER NOT NULL CHECK (delta <> 0),
+  reason TEXT    NOT NULL CHECK (reason IN ('receive', 'adjust', 'commit')),
+  ref    TEXT    NOT NULL,
+  at     TEXT    NOT NULL
+);
+CREATE INDEX idx_stock_entries_sku ON stock_entries (sku);
+
+-- Defence in depth: the database itself refuses what the domain rules already forbid.
+CREATE TRIGGER stock_never_negative AFTER INSERT ON stock_entries
+BEGIN
+  SELECT RAISE(ABORT, 'stock cannot go negative')
+  WHERE (SELECT SUM(delta) FROM stock_entries WHERE sku = NEW.sku) < 0;
+END;
+CREATE TRIGGER stock_entries_append_only_update BEFORE UPDATE ON stock_entries
+BEGIN SELECT RAISE(ABORT, 'the stock ledger is append-only'); END;
+CREATE TRIGGER stock_entries_append_only_delete BEFORE DELETE ON stock_entries
+BEGIN SELECT RAISE(ABORT, 'the stock ledger is append-only'); END;
+
+CREATE TABLE reservations (
+  id         TEXT    PRIMARY KEY,
+  key        TEXT    NOT NULL UNIQUE,
+  sku        TEXT    NOT NULL,
+  qty        INTEGER NOT NULL CHECK (qty > 0),
+  expires_at TEXT    NOT NULL,
+  status     TEXT    NOT NULL CHECK (status IN ('active', 'committed', 'released', 'expired'))
+);
+CREATE INDEX idx_reservations_sku_status ON reservations (sku, status);
+
+CREATE TABLE orders (
+  id      TEXT    PRIMARY KEY,
+  state   TEXT    NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  body    TEXT    NOT NULL
+);
+`,
+  },
+];
+
+/** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */
+export function migrate(db: DatabaseSync, migrations: readonly Migration[] = MIGRATIONS): number[] {
+  let previous = 0;
+  for (const m of migrations) {
+    if (!Number.isSafeInteger(m.id) || m.id <= previous) {
+      throw new StorageError("INVALID_MIGRATIONS", `migration ids must be unique and ascending (saw ${m.id} after ${previous})`);
+    }
+    previous = m.id;
+  }
+
+  db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)");
+  const applied = new Set((db.prepare("SELECT id FROM schema_migrations").all() as { id: number }[]).map((r) => r.id));
+  const known = new Set(migrations.map((m) => m.id));
+  for (const id of applied) {
+    if (!known.has(id)) {
+      throw new StorageError("SCHEMA_TOO_NEW", `database has migration ${id}, which this version of the code does not know`);
+    }
+  }
+
+  const done: number[] = [];
+  const record = db.prepare("INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)");
+  for (const m of migrations) {
+    if (applied.has(m.id)) continue;
+    inTransaction(db, () => {
+      db.exec(m.sql);
+      record.run(m.id, m.name, new Date().toISOString());
+    });
+    done.push(m.id);
+  }
+  return done;
+}
