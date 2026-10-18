@@ -33,7 +33,6 @@ export class InventoryService {
   private readonly clock: () => Date;
   private readonly ttlMs: number;
   private readonly newId: () => string;
-  private counter = 0;
 
   constructor(
     private readonly store: InventoryStore,
@@ -41,7 +40,7 @@ export class InventoryService {
   ) {
     this.clock = options.clock ?? (() => new Date());
     this.ttlMs = options.ttlMs ?? 15 * 60 * 1000;
-    this.newId = options.newId ?? (() => `res-${++this.counter}`);
+    this.newId = options.newId ?? (() => globalThis.crypto.randomUUID());
   }
 
   async receive(sku: string, qty: number, ref: string): Promise<void> {

@@ -19,7 +19,11 @@ export class InMemoryInventoryStore implements InventoryStore {
         seq: this.state.seq,
       };
       try {
-        return fn(this.tx());
+        const result = fn(this.tx());
+        if (typeof (result as { then?: unknown } | null)?.then === "function") {
+          throw new Error("transaction callback must be synchronous");
+        }
+        return result;
       } catch (error) {
         this.state = snapshot;
         throw error;
