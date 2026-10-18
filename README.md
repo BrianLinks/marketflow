@@ -11,9 +11,10 @@ Early development. Implemented so far:
 - `packages/pricing`: promotions (percent, fixed, BOGO, stacking, caps), tax (inclusive/exclusive, multi-rate), tiered shipping
 - `packages/refunds`: partial returns, restocking fees, cancellation refunds, double-entry journal, reconciliation reports
 - `packages/concurrency`: per-key mutex and idempotency registry shared by the services
+- `packages/storage`: SQLite (built-in `node:sqlite`) inventory store and order repository, migrations, DB-level safeguards
 
 ## Requirements
-Node.js 22.12 or newer.
+Node.js 22.13 or newer (uses the built-in `node:sqlite`, which prints an "experimental" warning on start; this is expected).
 
 ## Run
 ```bash
@@ -30,6 +31,7 @@ npm test
 - `packages/pricing`: pure pricing engine (depends on money)
 - `packages/refunds`: returns and the books (depends on money, concurrency)
 - `packages/concurrency`: small concurrency helpers (no dependencies)
+- `packages/storage`: persistence adapters (depends on inventory, orders, money)
 - `docs/adr`: architecture decision records
 
 ## Roadmap

@@ -12,5 +12,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - `@marketflow/refunds`: unit-share refund maths, restocking fees, cancellations, double-entry journal, reconciliation report.
 - `@marketflow/concurrency`: `KeyedMutex` and `IdempotencyRegistry`, now shared by orders and refunds.
 
+- `@marketflow/storage`: SQLite inventory store and order repository, migrations, triggers that protect the ledger, version-guarded order saves.
+- Reusable inventory store test suite (`@marketflow/inventory/testing`), run against both stores.
+
+### Fixed
+- Reservation ids are now random UUIDs; the old per-process counter could collide across instances and restarts.
+
 ### Changed
-- Upgraded vitest to 5.x (clears all `npm audit` findings); Node 22.12 or newer is now required.
+- Upgraded vitest to 5.x (clears all `npm audit` findings); Node 22.13 or newer is now required.
