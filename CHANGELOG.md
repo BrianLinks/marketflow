@@ -15,7 +15,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - `@marketflow/storage`: SQLite inventory store and order repository, migrations, triggers that protect the ledger, version-guarded order saves.
 - Reusable inventory store test suite (`@marketflow/inventory/testing`), run against both stores.
 
+- `@marketflow/api`: Fastify API with strict validation, JWT authentication, fail-closed role-based access, per-user idempotency, rate limiting, simulated payment provider, startup safety checks.
+- Orders now have an owner (`customerId`); order listing by customer; users and catalog persisted (migration 2).
+
 ### Fixed
+- Remove-item route rejected its own URL because shared path validation was too strict (found by the ownership tests).
 - Reservation ids are now random UUIDs; the old per-process counter could collide across instances and restarts.
 
 ### Changed

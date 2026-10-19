@@ -11,7 +11,7 @@ Early development. Implemented so far:
 - `packages/pricing`: promotions (percent, fixed, BOGO, stacking, caps), tax (inclusive/exclusive, multi-rate), tiered shipping
 - `packages/refunds`: partial returns, restocking fees, cancellation refunds, double-entry journal, reconciliation reports
 - `packages/concurrency`: per-key mutex and idempotency registry shared by the services
-- `packages/storage`: SQLite (built-in `node:sqlite`) inventory store and order repository, migrations, DB-level safeguards
+- `packages/storage`: SQLite (built-in `node:sqlite`) stores for inventory, orders, users and catalog; migrations; DB-level safeguards
 
 ## Requirements
 Node.js 22.13 or newer (uses the built-in `node:sqlite`, which prints an "experimental" warning on start; this is expected).
@@ -23,7 +23,23 @@ npm run typecheck
 npm test
 ```
 
+## Run the API
+```powershell
+# PowerShell (Windows)
+$env:ADMIN_EMAIL = "you@example.com"
+$env:ADMIN_PASSWORD = "a-long-password-you-choose"
+npm run dev -w @marketflow/api
+```
+```bash
+# macOS / Linux
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=a-long-password-you-choose npm run dev -w @marketflow/api
+```
+The server listens on http://127.0.0.1:3000 and stores data in `./data/marketflow.db`. Sign in with `POST /auth/login` to get a token, then send it as `Authorization: Bearer <token>`. Every order-changing request needs an `Idempotency-Key` header. See `.env.example` for all settings; production refuses to start with the development secret.
+
+Payment methods for testing: `tok_approve` (default), `tok_decline`, `tok_insufficient`, `tok_timeout`, `tok_flaky`.
+
 ## Layout
+- `apps/api`: the Fastify HTTP API (validation, authentication, role-based access, simulated payments)
 - `packages/money`: money primitives (no dependencies)
 - `packages/catalog`: catalog rules (depends on money)
 - `packages/inventory`: stock ledger and reservations (no dependencies)
@@ -31,7 +47,7 @@ npm test
 - `packages/pricing`: pure pricing engine (depends on money)
 - `packages/refunds`: returns and the books (depends on money, concurrency)
 - `packages/concurrency`: small concurrency helpers (no dependencies)
-- `packages/storage`: persistence adapters (depends on inventory, orders, money)
+- `packages/storage`: persistence adapters for inventory, orders, users and the catalog
 - `docs/adr`: architecture decision records
 
 ## Roadmap
