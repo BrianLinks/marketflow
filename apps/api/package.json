@@ -1,0 +1,30 @@
+{
+  "name": "@marketflow/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^11.2.1",
+    "@marketflow/catalog": "*",
+    "@marketflow/inventory": "*",
+    "@marketflow/money": "*",
+    "@marketflow/orders": "*",
+    "@marketflow/storage": "*",
+    "fastify": "^5.12.7",
+    "jose": "^6.2.12",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.6.0",
+    "vitest": "^5.0.5"
+  }
+}

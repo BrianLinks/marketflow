@@ -1,0 +1,108 @@
+import rateLimit from "@fastify/rate-limit";
+import Fastify, { type FastifyInstance } from "fastify";
+import { verifyToken } from "./auth/tokens.js";
+import type { AppConfig } from "./config.js";
+import { HttpError, mapError } from "./errors.js";
+import type { Access } from "./http.js";
+import { registerAuthRoutes } from "./routes/auth.js";
+import { registerCatalogRoutes } from "./routes/catalog.js";
+import { registerInventoryRoutes } from "./routes/inventory.js";
+import { registerOrderRoutes } from "./routes/orders.js";
+import type { Services } from "./services.js";
+
+export interface RouteInfo {
+  readonly method: string;
+  readonly url: string;
+  readonly access: Access | undefined;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Every registered route and its declared access policy. Used by tests to audit coverage. */
+    routeTable: RouteInfo[];
+  }
+}
+
+export interface BuildOptions {
+  readonly config: AppConfig;
+  readonly services: Services;
+  /** Lets tests add routes before the app starts. */
+  readonly extend?: (app: FastifyInstance) => void;
+}
+
+export interface Ctx {
+  readonly config: AppConfig;
+  readonly services: Services;
+}
+
+export async function buildApp({ config, services, extend }: BuildOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: config.logLevel === "silent" ? false : { level: config.logLevel, redact: ["req.headers.authorization"] },
+    bodyLimit: 100 * 1024,
+  });
+
+  const routes: RouteInfo[] = [];
+  app.decorate("routeTable", routes);
+  app.addHook("onRoute", (route) => {
+    for (const method of [route.method].flat()) {
+      if (method === "HEAD" || method === "OPTIONS") continue;
+      routes.push({ method, url: route.url, access: route.config?.access });
+    }
+  });
+
+  await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: "1 minute" });
+  app.decorateRequest("user", null);
+
+  app.addHook("onSend", async (_request, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("cache-control", "no-store");
+  });
+
+  // The single gate. A route with no declared policy is refused, never left open.
+  app.addHook("onRequest", async (request) => {
+    if (request.is404) return;
+    const access = request.routeOptions.config.access;
+    if (access === undefined) {
+      request.log.error({ url: request.url }, "route has no access policy; refusing the request");
+      throw new HttpError(500, "INTERNAL_ERROR", "something went wrong on our side");
+    }
+    if (access === "public") return;
+
+    const header = request.headers.authorization;
+    const token = typeof header === "string" ? /^Bearer\s+(\S+)$/i.exec(header)?.[1] : undefined;
+    if (!token) throw new HttpError(401, "UNAUTHENTICATED", "missing or malformed Authorization header");
+    let userId: string;
+    try {
+      userId = await verifyToken(config.jwtSecret, token, services.clock());
+    } catch {
+      throw new HttpError(401, "UNAUTHENTICATED", "invalid or expired token");
+    }
+    // The role comes from the database every time, so a demotion applies immediately.
+    const user = await services.users.findById(userId);
+    if (!user) throw new HttpError(401, "UNAUTHENTICATED", "invalid or expired token");
+    request.user = { id: user.id, email: user.email, role: user.role };
+    if (typeof access !== "string" && !access.includes(user.role)) {
+      throw new HttpError(403, "FORBIDDEN", "you do not have permission to do that");
+    }
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    const mapped = mapError(error);
+    if (mapped.status >= 500) request.log.error(error);
+    return reply.code(mapped.status).send({
+      error: { code: mapped.code, message: mapped.message, ...(mapped.details === undefined ? {} : { details: mapped.details }) },
+    });
+  });
+  app.setNotFoundHandler((_request, reply) =>
+    reply.code(404).send({ error: { code: "NOT_FOUND", message: "route not found" } }),
+  );
+
+  const ctx: Ctx = { config, services };
+  app.get("/health", { config: { access: "public" } }, async () => ({ status: "ok" }));
+  registerAuthRoutes(app, ctx);
+  registerCatalogRoutes(app, ctx);
+  registerInventoryRoutes(app, ctx);
+  registerOrderRoutes(app, ctx);
+  extend?.(app);
+  return app;
+}
