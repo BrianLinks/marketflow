@@ -54,6 +54,8 @@ export interface OrderEvent {
 export interface Order {
   readonly id: string;
   readonly currency: string;
+  /** The customer who owns the order; null for orders created without one. */
+  readonly customerId: string | null;
   readonly state: OrderState;
   readonly lines: readonly OrderLine[];
   readonly reservationIds: readonly string[];
@@ -65,7 +67,7 @@ export interface Order {
   readonly history: readonly OrderEvent[];
 }
 
-export function createOrder(id: string, currency: string, at: Date): Order {
+export function createOrder(id: string, currency: string, at: Date, customerId: string | null = null): Order {
   if (!id.trim()) throw new OrderError("INVALID_INPUT", "order id is required");
   try {
     money(0, currency);
@@ -76,6 +78,7 @@ export function createOrder(id: string, currency: string, at: Date): Order {
   return {
     id,
     currency,
+    customerId,
     state: "cart",
     lines: [],
     reservationIds: [],

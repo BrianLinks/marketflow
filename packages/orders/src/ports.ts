@@ -12,6 +12,8 @@ export interface PaymentRequest {
   readonly key: string;
   readonly orderId: string;
   readonly amount: Money;
+  /** Which payment method to charge, e.g. a card token. */
+  readonly method?: string;
 }
 
 export type PaymentResult =
@@ -35,4 +37,10 @@ export class InMemoryOrderRepository implements OrderRepository {
   async save(order: Order): Promise<void> {
     this.rows.set(order.id, order);
   }
+}
+
+/** Read-side queries, kept apart from OrderRepository so simple stores need not implement them. */
+export interface OrderListing {
+  listByCustomer(customerId: string, limit: number, offset: number): Promise<Order[]>;
+  listAll(limit: number, offset: number): Promise<Order[]>;
 }

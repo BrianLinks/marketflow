@@ -47,10 +47,10 @@ export class OrderService {
     return this.orders.get(id);
   }
 
-  createCart(key: string, orderId: string, currency: string): Promise<Order> {
-    return this.once(key, "createCart", orderId, [currency], async () => {
+  createCart(key: string, orderId: string, currency: string, customerId: string | null = null): Promise<Order> {
+    return this.once(key, "createCart", orderId, [currency, customerId], async () => {
       if (await this.orders.get(orderId)) throw new OrderError("ALREADY_EXISTS", `order ${orderId} exists`);
-      const order = createOrder(orderId, currency, this.clock());
+      const order = createOrder(orderId, currency, this.clock(), customerId);
       await this.orders.save(order);
       return order;
     });
@@ -94,12 +94,12 @@ export class OrderService {
   }
 
   /** Charges the order total. A decline leaves the order reserved so payment can be retried. */
-  pay(key: string, orderId: string): Promise<Order> {
-    return this.once(key, "pay", orderId, [], async () => {
+  pay(key: string, orderId: string, method?: string): Promise<Order> {
+    return this.once(key, "pay", orderId, [method ?? null], async () => {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "paid");
       const amount = subtotal(order);
-      const result = await this.payments.charge({ key, orderId, amount });
+      const result = await this.payments.charge({ key, orderId, amount, ...(method === undefined ? {} : { method }) });
       if (result.status === "declined") throw new OrderError("PAYMENT_DECLINED", result.reason);
       const next = transition(order, "paid", this.clock(), { paidAmount: amount });
       await this.orders.save(next);

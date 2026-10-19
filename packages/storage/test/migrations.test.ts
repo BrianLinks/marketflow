@@ -9,9 +9,9 @@ const tables = (db: DatabaseSync) =>
 describe("migrations", () => {
   it("creates the schema and records what was applied", () => {
     const db = fresh();
-    expect(migrate(db)).toEqual([1]);
-    expect(tables(db)).toEqual(["orders", "reservations", "schema_migrations", "stock_entries"]);
-    expect(db.prepare("SELECT id, name FROM schema_migrations").all()).toEqual([{ id: 1, name: MIGRATIONS[0]?.name }]);
+    expect(migrate(db)).toEqual(MIGRATIONS.map((m) => m.id));
+    expect(tables(db)).toEqual(["categories", "orders", "products", "reservations", "schema_migrations", "stock_entries", "users", "variants"]);
+    expect(db.prepare("SELECT id, name FROM schema_migrations ORDER BY id").all()).toEqual(MIGRATIONS.map((m) => ({ id: m.id, name: m.name })));
   });
 
   it("is safe to run again", () => {
@@ -23,18 +23,19 @@ describe("migrations", () => {
   it("applies only the new migrations later on", () => {
     const db = fresh();
     migrate(db);
-    const next = [...MIGRATIONS, { id: 2, name: "add notes", sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY)" }];
-    expect(migrate(db, next)).toEqual([2]);
+    const id = MIGRATIONS.length + 1;
+    const next = [...MIGRATIONS, { id, name: "add notes", sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY)" }];
+    expect(migrate(db, next)).toEqual([id]);
     expect(tables(db)).toContain("notes");
   });
 
   it("a failing migration rolls back completely and is not recorded", () => {
     const db = fresh();
     migrate(db);
-    const broken = [...MIGRATIONS, { id: 2, name: "broken", sql: "CREATE TABLE half_done (x INTEGER); THIS IS NOT SQL;" }];
+    const broken = [...MIGRATIONS, { id: MIGRATIONS.length + 1, name: "broken", sql: "CREATE TABLE half_done (x INTEGER); THIS IS NOT SQL;" }];
     expect(() => migrate(db, broken)).toThrow();
     expect(tables(db)).not.toContain("half_done");
-    expect(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get()).toEqual({ n: MIGRATIONS.length });
   });
 
   it("refuses a database from a newer version of the code", () => {

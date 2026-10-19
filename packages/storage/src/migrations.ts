@@ -52,6 +52,35 @@ CREATE TABLE orders (
 );
 `,
   },
+  {
+    id: 2,
+    name: "users, catalog, and order ownership",
+    sql: `
+CREATE TABLE users (
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  role          TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'customer')),
+  password_hash TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE categories (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE products (
+  id          TEXT PRIMARY KEY,
+  category_id TEXT NOT NULL REFERENCES categories (id),
+  body        TEXT NOT NULL
+);
+CREATE TABLE variants (
+  sku        TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products (id),
+  body       TEXT NOT NULL
+);
+CREATE INDEX idx_variants_product ON variants (product_id);
+
+ALTER TABLE orders ADD COLUMN customer_id TEXT;
+CREATE INDEX idx_orders_customer ON orders (customer_id);
+`,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */
