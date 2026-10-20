@@ -23,6 +23,8 @@ const productBody = z.strictObject({
       z.strictObject({
         sku: z.string().regex(/^[A-Za-z0-9-]{2,32}$/),
         priceMinor: z.number().int().min(0).max(1_000_000_000),
+        weightGrams: z.number().int().min(0).max(100_000_000).optional(),
+        taxCategory: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/).optional(),
         attributes: z.record(z.string().max(50), z.string().max(100)).refine((r) => Object.keys(r).length <= 20, "at most 20 attributes").optional(),
       }),
     )
@@ -45,7 +47,7 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
       active: p.active,
       variants: variants.map((v) => {
         const price = priceAt(v, now);
-        return { sku: v.sku, attributes: v.attributes, price: price ? money(price) : null };
+        return { sku: v.sku, attributes: v.attributes, weightGrams: v.weightGrams, taxCategory: v.taxCategory, price: price ? money(price) : null };
       }),
     };
   }
@@ -87,7 +89,10 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
     const product = createProduct(`prod_${crypto.randomUUID()}`, body.name, body.categoryId);
     const now = clock();
     const variants = body.variants.map((v) =>
-      createVariant(v.sku, product.id, makeMoney(v.priceMinor, config.storeCurrency), now, v.attributes ?? {}),
+      createVariant(v.sku, product.id, makeMoney(v.priceMinor, config.storeCurrency), now, v.attributes ?? {}, {
+        ...(v.weightGrams === undefined ? {} : { weightGrams: v.weightGrams }),
+        ...(v.taxCategory === undefined ? {} : { taxCategory: v.taxCategory }),
+      }),
     );
     await catalog.saveProduct(product);
     for (const v of variants) await catalog.saveVariant(v);

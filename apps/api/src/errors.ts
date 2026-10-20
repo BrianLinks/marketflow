@@ -1,6 +1,7 @@
 import { CatalogError } from "@marketflow/catalog";
 import { InventoryError } from "@marketflow/inventory";
 import { MoneyError } from "@marketflow/money";
+import { PricingError } from "@marketflow/pricing";
 import { OrderError } from "@marketflow/orders";
 import { StorageError } from "@marketflow/storage";
 import { PaymentTimeoutError } from "./payments.js";
@@ -57,6 +58,10 @@ export function mapError(error: unknown): MappedError {
   }
   if (error instanceof CatalogError || error instanceof MoneyError) {
     return { status: 400, code: "INVALID_INPUT", message: error.message };
+  }
+  if (error instanceof PricingError) {
+    const status = error.code === "EMPTY_CART" || error.code === "SHIPPING_UNAVAILABLE" ? 422 : 400;
+    return { status, code: error.code, message: error.message };
   }
   if (error instanceof PaymentTimeoutError) {
     return { status: 504, code: "PAYMENT_TIMEOUT", message: `${error.message}. Retry with the same Idempotency-Key.` };

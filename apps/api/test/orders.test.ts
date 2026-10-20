@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createTestApp, key, seedCatalog, type TestApp } from "./helpers.js";
 
+const CHECKOUT = { region: "KE", shippingMethodId: "standard" };
+
 let t: TestApp;
 let staff: { id: string; token: string };
 let alice: { id: string; token: string };
@@ -20,7 +22,7 @@ const add = (token: string, id: string, sku: string, qty: number) =>
 const readyToPay = async (token: string, sku = "TEE-RED", qty = 3) => {
   const id = await newCart(token);
   await add(token, id, sku, qty);
-  await t.req("POST", `/orders/${id}/checkout`, { token, key: key("co") });
+  await t.req("POST", `/orders/${id}/checkout`, { token, key: key("co"), body: CHECKOUT });
   return id;
 };
 
@@ -31,7 +33,7 @@ describe("the happy path", () => {
     expect(added.body.subtotal).toEqual({ amount: 3000, currency: "USD" });
     expect(added.body.customerId).toBe(alice.id);
 
-    const co = await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("co") });
+    const co = await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("co"), body: CHECKOUT });
     expect(co.body.state).toBe("reserved");
     expect((await t.req("GET", "/inventory/TEE-RED", { token: staff.token })).body).toMatchObject({ onHand: 10, reserved: 3, available: 7 });
 
@@ -67,7 +69,7 @@ describe("ownership", () => {
       t.req("GET", `/orders/${id}`, { token: bob.token }),
       t.req("POST", `/orders/${id}/items`, { token: bob.token, key: key("a"), body: { sku: "TEE-RED", qty: 1 } }),
       t.req("DELETE", `/orders/${id}/items/TEE-RED`, { token: bob.token, key: key("d") }),
-      t.req("POST", `/orders/${id}/checkout`, { token: bob.token, key: key("c") }),
+      t.req("POST", `/orders/${id}/checkout`, { token: bob.token, key: key("c"), body: CHECKOUT }),
       t.req("POST", `/orders/${id}/pay`, { token: bob.token, key: key("p") }),
       t.req("POST", `/orders/${id}/cancel`, { token: bob.token, key: key("x") }),
     ];
@@ -158,7 +160,7 @@ describe("prices and input", () => {
 
   it("refuses to check out an empty cart", async () => {
     const id = await newCart(alice.token);
-    expect((await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("c") })).status).toBe(422);
+    expect((await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("c"), body: CHECKOUT })).status).toBe(422);
   });
 });
 
@@ -166,7 +168,7 @@ describe("stock", () => {
   it("refuses to oversell and leaves the cart usable", async () => {
     const id = await newCart(alice.token);
     await add(alice.token, id, "TEE-RED", 11);
-    const co = await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("c") });
+    const co = await t.req("POST", `/orders/${id}/checkout`, { token: alice.token, key: key("c"), body: CHECKOUT });
     expect(co).toMatchObject({ status: 409 });
     expect(co.body.error.code).toBe("INSUFFICIENT_STOCK");
     expect((await t.req("GET", "/inventory/TEE-RED", { token: staff.token })).body.reserved).toBe(0);
@@ -180,8 +182,8 @@ describe("stock", () => {
     await add(alice.token, a, "TEE-BLUE", 11);
     await add(bob.token, b, "TEE-BLUE", 11);
     const [ra, rb] = await Promise.all([
-      t.req("POST", `/orders/${a}/checkout`, { token: alice.token, key: key("c") }),
-      t.req("POST", `/orders/${b}/checkout`, { token: bob.token, key: key("c") }),
+      t.req("POST", `/orders/${a}/checkout`, { token: alice.token, key: key("c"), body: CHECKOUT }),
+      t.req("POST", `/orders/${b}/checkout`, { token: bob.token, key: key("c"), body: CHECKOUT }),
     ]);
     expect([ra.status, rb.status].sort()).toEqual([200, 409]);
     expect((await t.req("GET", "/inventory/TEE-BLUE", { token: staff.token })).body).toMatchObject({ reserved: 11, available: 0 });

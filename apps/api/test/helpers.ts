@@ -84,8 +84,8 @@ export async function seedCatalog(t: TestApp, staffToken: string, stock = 10) {
       name: "Tee",
       categoryId: cat.body.id,
       variants: [
-        { sku: "TEE-RED", priceMinor: 1000, attributes: { colour: "red" } },
-        { sku: "TEE-BLUE", priceMinor: 2500 },
+        { sku: "TEE-RED", priceMinor: 1000, weightGrams: 200, attributes: { colour: "red" } },
+        { sku: "TEE-BLUE", priceMinor: 2500, weightGrams: 300, taxCategory: "reduced" },
       ],
     },
   });

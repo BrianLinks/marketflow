@@ -3,10 +3,11 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { priceAt } from "@marketflow/catalog";
 import { multiplyRatio } from "@marketflow/money";
-import { type Order, subtotal } from "@marketflow/orders";
+import { type Order, type OrderQuote, subtotal } from "@marketflow/orders";
 import type { Ctx } from "../app.js";
 import { HttpError } from "../errors.js";
 import { currentUser, idempotencyKey, money, parse } from "../http.js";
+import { checkoutBody, priceOrder } from "../pricing.js";
 
 const orderId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 // Routes with extra path parameters (like :sku) share this, so it only looks at `id`.
@@ -19,6 +20,21 @@ const page = z.strictObject({ limit: z.coerce.number().int().min(1).max(100).def
 const anyUser = ["customer", "staff", "admin"] as const;
 const staff = ["staff", "admin"] as const;
 
+function presentQuote(q: OrderQuote) {
+  return {
+    inputs: q.inputs,
+    taxInclusive: q.taxInclusive,
+    subtotal: money(q.subtotal),
+    discountTotal: money(q.discountTotal),
+    shipping: money(q.shipping),
+    taxTotal: money(q.taxTotal),
+    total: money(q.total),
+    lines: q.lines.map((l) => ({ sku: l.sku, qty: l.qty, gross: money(l.gross), discount: money(l.discount), net: money(l.net), tax: money(l.tax) })),
+    appliedPromotions: q.appliedPromotions.map((p) => ({ id: p.id, name: p.name, discount: money(p.discount) })),
+    rejectedCodes: q.rejectedCodes,
+  };
+}
+
 function present(order: Order) {
   return {
     id: order.id,
@@ -28,6 +44,8 @@ function present(order: Order) {
     version: order.version,
     lines: order.lines.map((l) => ({ sku: l.sku, qty: l.qty, unitPrice: money(l.unitPrice), lineTotal: money(multiplyRatio(l.unitPrice, l.qty, 1)) })),
     subtotal: money(subtotal(order)),
+    quote: order.quote ? presentQuote(order.quote) : null,
+    payable: money(order.quote ? order.quote.total : subtotal(order)),
     paidAmount: order.paidAmount ? money(order.paidAmount) : null,
     refundDue: order.refundDue ? money(order.refundDue) : null,
     history: order.history.map((h) => ({ from: h.from, to: h.to, at: h.at.toISOString() })),
@@ -35,7 +53,7 @@ function present(order: Order) {
 }
 
 export function registerOrderRoutes(app: FastifyInstance, { config, services }: Ctx): void {
-  const { orders, orderRepo, catalog, clock } = services;
+  const { orders, orderRepo, catalog, usage, clock } = services;
 
   /**
    * Loads an order the caller is allowed to touch. A customer asking for someone else's order
@@ -87,9 +105,40 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
     return present(await orders.removeItem(key, order.id, sku));
   });
 
+  // A price preview. Reserves nothing and claims no coupon use.
+  app.post("/orders/:id/quote", { config: { access: anyUser } }, async (req) => {
+    const order = await accessibleOrder(req);
+    const input = parse(checkoutBody, req.body);
+    if (order.state !== "cart") throw new HttpError(409, "NOT_EDITABLE", `order is ${order.state}; see its quote on the order itself`);
+    const { quote } = await priceOrder(services, config.storeCurrency, order, input);
+    return presentQuote(quote);
+  });
+
+  /**
+   * Fixes the price and reserves the stock. Order of events: price it, claim coupon uses
+   * (atomic, so the last use goes to exactly one buyer), then reserve stock. If stock fails,
+   * the coupon uses are given back.
+   */
   app.post("/orders/:id/checkout", { config: { access: anyUser } }, async (req) => {
     const key = idempotencyKey(req);
-    return present(await orders.checkout(key, (await accessibleOrder(req)).id));
+    const order = await accessibleOrder(req);
+    const input = parse(checkoutBody, req.body);
+
+    // Already checked out: only a replay of the same request may return the original. Nothing is re-priced or re-claimed.
+    if (order.state !== "cart") return present(await orders.checkout(key, order.id, order.quote));
+
+    const { quote, claims } = await priceOrder(services, config.storeCurrency, order, input);
+    const customerId = order.customerId ?? "anonymous";
+    if (!(await usage.claim(order.id, customerId, claims, clock()))) {
+      throw new HttpError(409, "COUPON_UNAVAILABLE", "a coupon was just used up; check the price again");
+    }
+    try {
+      return present(await orders.checkout(key, order.id, quote));
+    } catch (error) {
+      // Give the uses back only if the order really is still a cart; a concurrent winner keeps its claims.
+      if ((await orders.get(order.id))?.state === "cart") await usage.release(order.id);
+      throw error;
+    }
   });
 
   // Use a fresh Idempotency-Key for each new payment attempt; repeating a key repeats the same outcome.
@@ -101,7 +150,9 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
 
   app.post("/orders/:id/cancel", { config: { access: anyUser } }, async (req) => {
     const key = idempotencyKey(req);
-    return present(await orders.cancel(key, (await accessibleOrder(req)).id));
+    const cancelled = await orders.cancel(key, (await accessibleOrder(req)).id);
+    await usage.release(cancelled.id); // the coupon uses this order held go back to the pool
+    return present(cancelled);
   });
 
   app.post("/orders/:id/fulfill", { config: { access: staff } }, async (req) => {

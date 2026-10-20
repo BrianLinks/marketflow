@@ -15,8 +15,8 @@ describe("catalog", () => {
     expect(list.status).toBe(200);
     expect(list.body.products).toHaveLength(1);
     expect(list.body.products[0].variants).toEqual([
-      { sku: "TEE-RED", attributes: { colour: "red" }, price: { amount: 1000, currency: "USD" } },
-      { sku: "TEE-BLUE", attributes: {}, price: { amount: 2500, currency: "USD" } },
+      { sku: "TEE-RED", attributes: { colour: "red" }, weightGrams: 200, taxCategory: "standard", price: { amount: 1000, currency: "USD" } },
+      { sku: "TEE-BLUE", attributes: {}, weightGrams: 300, taxCategory: "reduced", price: { amount: 2500, currency: "USD" } },
     ]);
     expect((await t.req("GET", `/products/${productId}`)).status).toBe(200);
   });
@@ -42,6 +42,8 @@ describe("catalog", () => {
     expect((await make({ sku: "NEW-1", priceMinor: 1.5 })).status).toBe(400);
     expect((await make({ sku: "bad sku!", priceMinor: 5 })).status).toBe(400);
     expect((await make({ sku: "NEW-1", priceMinor: 5, discount: 99 })).status).toBe(400);
+    expect((await make({ sku: "NEW-1", priceMinor: 5, weightGrams: -3 })).status).toBe(400);
+    expect((await make({ sku: "NEW-1", priceMinor: 5, taxCategory: "Not Valid" })).status).toBe(400);
     expect((await make({ sku: "NEW-1", priceMinor: 5 }, { isAdmin: true })).status).toBe(400);
     const none = await t.req("POST", "/products", { token: staff.token, body: { name: "P", categoryId, variants: [] } });
     expect(none.status).toBe(400);

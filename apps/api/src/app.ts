@@ -8,6 +8,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerCatalogRoutes } from "./routes/catalog.js";
 import { registerInventoryRoutes } from "./routes/inventory.js";
 import { registerOrderRoutes } from "./routes/orders.js";
+import { registerPricingRoutes } from "./routes/pricing.js";
 import type { Services } from "./services.js";
 
 export interface RouteInfo {
@@ -102,6 +103,7 @@ export async function buildApp({ config, services, extend }: BuildOptions): Prom
   registerAuthRoutes(app, ctx);
   registerCatalogRoutes(app, ctx);
   registerInventoryRoutes(app, ctx);
+  registerPricingRoutes(app, ctx);
   registerOrderRoutes(app, ctx);
   extend?.(app);
   return app;

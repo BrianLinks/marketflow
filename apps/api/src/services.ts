@@ -1,7 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { InventoryService } from "@marketflow/inventory";
 import { OrderService } from "@marketflow/orders";
-import { SqliteCatalogRepository, SqliteInventoryStore, SqliteOrderRepository, SqliteUserRepository } from "@marketflow/storage";
+import {
+  SqliteCatalogRepository,
+  SqliteInventoryStore,
+  SqliteOrderRepository,
+  SqlitePricingSettings,
+  SqlitePromotionUsage,
+  SqliteUserRepository,
+} from "@marketflow/storage";
 import { hashPassword } from "./auth/passwords.js";
 import type { AppConfig } from "./config.js";
 import { SimulatedPayments } from "./payments.js";
@@ -12,6 +19,8 @@ export interface Services {
   readonly inventory: InventoryService;
   readonly orders: OrderService;
   readonly orderRepo: SqliteOrderRepository;
+  readonly usage: SqlitePromotionUsage;
+  readonly settings: SqlitePricingSettings;
   readonly payments: SimulatedPayments;
   readonly clock: () => Date;
 }
@@ -26,6 +35,8 @@ export function createServices(db: DatabaseSync, clock: () => Date = () => new D
     inventory,
     orders: new OrderService({ orders: orderRepo, inventory, payments, clock }),
     orderRepo,
+    usage: new SqlitePromotionUsage(db),
+    settings: new SqlitePricingSettings(db),
     payments,
     clock,
   };
