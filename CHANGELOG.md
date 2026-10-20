@@ -18,6 +18,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - `@marketflow/api`: Fastify API with strict validation, JWT authentication, fail-closed role-based access, per-user idempotency, rate limiting, simulated payment provider, startup safety checks.
 - Orders now have an owner (`customerId`); order listing by customer; users and catalog persisted (migration 2).
 
+- Checkout now goes through the pricing engine: discounts, tax and shipping are fixed in a quote stored on the order, and payment charges it. Admin-editable pricing settings, quote preview endpoint, shipping-method listing, wildcard shipping regions.
+- Coupon limits enforced exactly (total and per-customer, all-or-nothing, released on cancel or failed checkout).
+- Variants carry a weight and a tax category. Migration 3 adds coupon usage and pricing settings.
+- `npm run demo` walks a complete purchase against a running server.
+
 ### Fixed
 - Remove-item route rejected its own URL because shared path validation was too strict (found by the ownership tests).
 - Reservation ids are now random UUIDs; the old per-process counter could collide across instances and restarts.
