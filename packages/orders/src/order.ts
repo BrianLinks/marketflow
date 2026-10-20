@@ -51,6 +51,30 @@ export interface OrderEvent {
   readonly at: Date;
 }
 
+export interface QuoteLine {
+  readonly sku: string;
+  readonly qty: number;
+  readonly gross: Money;
+  readonly discount: Money;
+  readonly net: Money;
+  readonly tax: Money;
+}
+
+/** The priced breakdown fixed at checkout. `total` is what the buyer is charged. */
+export interface OrderQuote {
+  /** What the buyer chose (region, shipping method, coupon codes), kept for retries and audit. */
+  readonly inputs: Readonly<Record<string, unknown>>;
+  readonly taxInclusive: boolean;
+  readonly lines: readonly QuoteLine[];
+  readonly subtotal: Money;
+  readonly discountTotal: Money;
+  readonly shipping: Money;
+  readonly taxTotal: Money;
+  readonly total: Money;
+  readonly appliedPromotions: readonly { readonly id: string; readonly name: string; readonly discount: Money }[];
+  readonly rejectedCodes: readonly { readonly code: string; readonly reason: string }[];
+}
+
 export interface Order {
   readonly id: string;
   readonly currency: string;
@@ -59,6 +83,8 @@ export interface Order {
   readonly state: OrderState;
   readonly lines: readonly OrderLine[];
   readonly reservationIds: readonly string[];
+  /** Set at checkout. Without one, the plain sum of the lines is charged. */
+  readonly quote: OrderQuote | null;
   readonly paidAmount: Money | null;
   /** Set when a paid order is cancelled; consumed by the refund ledger later. */
   readonly refundDue: Money | null;
@@ -82,6 +108,7 @@ export function createOrder(id: string, currency: string, at: Date, customerId: 
     state: "cart",
     lines: [],
     reservationIds: [],
+    quote: null,
     paidAmount: null,
     refundDue: null,
     version: 1,
@@ -129,7 +156,7 @@ export function subtotal(order: Order): Money {
   );
 }
 
-type Patch = Partial<Pick<Order, "reservationIds" | "paidAmount" | "refundDue">>;
+type Patch = Partial<Pick<Order, "reservationIds" | "quote" | "paidAmount" | "refundDue">>;
 
 export function transition(order: Order, to: OrderState, at: Date, patch: Patch = {}): Order {
   assertCanTransition(order.state, to);
@@ -140,4 +167,16 @@ export function transition(order: Order, to: OrderState, at: Date, patch: Patch 
     version: order.version + 1,
     history: [...order.history, { from: order.state, to, at }],
   };
+}
+
+/** A quote must describe exactly the lines in the order, in the same currency, with a sane total. */
+export function assertQuoteMatches(order: Order, quote: OrderQuote): void {
+  const same =
+    quote.lines.length === order.lines.length &&
+    quote.lines.every((l, i) => l.sku === order.lines[i]?.sku && l.qty === order.lines[i]?.qty);
+  if (!same) throw new OrderError("INVALID_INPUT", "the quote does not match the items in the order");
+  if (quote.total.currency !== order.currency) throw new OrderError("INVALID_INPUT", "the quote is in a different currency");
+  if (!Number.isSafeInteger(quote.total.amount) || quote.total.amount < 0) {
+    throw new OrderError("INVALID_INPUT", "the quote total is not valid");
+  }
 }

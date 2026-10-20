@@ -1,8 +1,9 @@
 import { type Money } from "@marketflow/money";
 import { PricingError, type ShippingMethod } from "./types.js";
 
+/** A method listing the region "*" ships everywhere. */
 export function shippingFee(method: ShippingMethod, region: string, totalGrams: number, netTotal: number): Money {
-  if (!method.regions.includes(region)) {
+  if (!method.regions.includes(region) && !method.regions.includes("*")) {
     throw new PricingError("SHIPPING_UNAVAILABLE", `${method.name} does not ship to ${region}`);
   }
   const tier = method.tiers.find((t) => totalGrams <= t.upToGrams);

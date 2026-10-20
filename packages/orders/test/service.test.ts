@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { money } from "@marketflow/money";
 import { InMemoryInventoryStore, InventoryService } from "@marketflow/inventory";
 import {
-  InMemoryOrderRepository, OrderError, OrderService, type PaymentPort, type PaymentRequest,
+  InMemoryOrderRepository, type Order, OrderError, type OrderQuote, OrderService, type PaymentPort, type PaymentRequest,
   type PaymentResult,
 } from "../src/index.js";
 
@@ -92,6 +92,60 @@ describe("checkout is all-or-nothing", () => {
     await code(orders.checkout("c1", "o1"));
     await orders.removeItem("rm", "o1", "B");
     expect((await orders.checkout("c2", "o1")).state).toBe("reserved");
+  });
+});
+
+const quoteFor = (order: Order, total: number, inputs: Record<string, unknown> = { region: "KE" }): OrderQuote => ({
+  inputs,
+  taxInclusive: false,
+  lines: order.lines.map((l) => ({ sku: l.sku, qty: l.qty, gross: usd(l.unitPrice.amount * l.qty), discount: usd(0), net: usd(l.unitPrice.amount * l.qty), tax: usd(0) })),
+  subtotal: usd(total), discountTotal: usd(0), shipping: usd(0), taxTotal: usd(0), total: usd(total),
+  appliedPromotions: [], rejectedCodes: [],
+});
+
+describe("checkout with a quote", () => {
+  it("stores the quote and charges its total, not the plain subtotal", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 2, 1000]]);
+    const quote = quoteFor((await orders.get("o1")) as Order, 2320);
+    const reserved = await orders.checkout("c1", "o1", quote);
+    expect(reserved.quote?.total.amount).toBe(2320);
+    await orders.pay("p1", "o1");
+    expect(payments.calls[0]?.amount.amount).toBe(2320);
+    expect((await orders.get("o1"))?.paidAmount?.amount).toBe(2320);
+  });
+
+  it("without a quote, the lines are summed as before", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 2, 1000]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    expect(payments.calls[0]?.amount.amount).toBe(2000);
+  });
+
+  it("rejects a quote that does not match the order, and reserves nothing", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 2, 1000]]);
+    const order = (await orders.get("o1")) as Order;
+    const wrongQty = { ...quoteFor(order, 100), lines: [{ ...quoteFor(order, 100).lines[0]!, qty: 3 }] };
+    const wrongSku = { ...quoteFor(order, 100), lines: [{ ...quoteFor(order, 100).lines[0]!, sku: "B" }] };
+    const wrongCurrency = { ...quoteFor(order, 100), total: money(100, "KES") };
+    const negative = quoteFor(order, -5);
+    for (const q of [wrongQty, wrongSku, wrongCurrency, negative]) {
+      expect(await code(orders.checkout(`c-${Math.random()}`, "o1", q))).toBe("INVALID_INPUT");
+    }
+    expect((await orders.get("o1"))?.state).toBe("cart");
+    expect((await inventory.level("A")).reserved).toBe(0);
+  });
+
+  it("a retry with the same key and same choices returns the original, even if the quote differs", async () => {
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 1, 1000]]);
+    const order = (await orders.get("o1")) as Order;
+    const first = await orders.checkout("c1", "o1", quoteFor(order, 1160));
+    const retry = await orders.checkout("c1", "o1", quoteFor(order, 1000));
+    expect(retry.quote?.total.amount).toBe(first.quote?.total.amount);
+    expect(await code(orders.checkout("c1", "o1", quoteFor(order, 1160, { region: "US" })))).toBe("IDEMPOTENCY_CONFLICT");
   });
 });
 

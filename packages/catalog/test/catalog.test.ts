@@ -35,6 +35,23 @@ describe("products and variants", () => {
   });
 });
 
+describe("weight and tax category", () => {
+  it("defaults to zero weight and the standard tax category", () => {
+    const v = createVariant("SKU-1", "p1", usd(100), d("2026-01-01"));
+    expect(v).toMatchObject({ weightGrams: 0, taxCategory: "standard" });
+  });
+  it("accepts explicit values and rejects invalid ones", () => {
+    expect(createVariant("SKU-1", "p1", usd(100), d("2026-01-01"), {}, { weightGrams: 250, taxCategory: "reduced" })).toMatchObject({ weightGrams: 250, taxCategory: "reduced" });
+    expect(() => createVariant("SKU-1", "p1", usd(100), d("2026-01-01"), {}, { weightGrams: -1 })).toThrow(/weight/);
+    expect(() => createVariant("SKU-1", "p1", usd(100), d("2026-01-01"), {}, { weightGrams: 1.5 })).toThrow(/weight/);
+    expect(() => createVariant("SKU-1", "p1", usd(100), d("2026-01-01"), {}, { taxCategory: "Bad Category" })).toThrow(/tax category/);
+  });
+  it("keeps weight and tax category when the price changes", () => {
+    const v = createVariant("SKU-1", "p1", usd(100), d("2026-01-01"), {}, { weightGrams: 90, taxCategory: "exempt" });
+    expect(changePrice(v, usd(200), d("2026-02-01"))).toMatchObject({ weightGrams: 90, taxCategory: "exempt" });
+  });
+});
+
 describe("price history", () => {
   const v0 = createVariant("SHIRT-M", "p1", usd(2000), d("2026-01-01"));
   const v1 = changePrice(v0, usd(2500), d("2026-06-01"));

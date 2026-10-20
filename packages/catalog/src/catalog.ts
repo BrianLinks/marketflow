@@ -25,10 +25,15 @@ export interface Variant {
   readonly sku: string;
   readonly productId: string;
   readonly attributes: Readonly<Record<string, string>>;
+  /** Shipping weight of one unit. */
+  readonly weightGrams: number;
+  /** Which tax rules apply, e.g. "standard", "reduced" or "exempt". */
+  readonly taxCategory: string;
   readonly priceHistory: readonly PricePoint[];
 }
 
 const SKU = /^[A-Z0-9][A-Z0-9-]{1,31}$/;
+const TAX_CATEGORY = /^[a-z][a-z0-9_-]{0,31}$/;
 
 export function createCategory(id: string, name: string, parentId: string | null = null): Category {
   if (!name.trim()) throw new CatalogError("category name is required");
@@ -58,10 +63,15 @@ export function createVariant(
   initialPrice: Money,
   effectiveFrom: Date,
   attributes: Record<string, string> = {},
+  options: { weightGrams?: number; taxCategory?: string } = {},
 ): Variant {
   if (!SKU.test(sku)) throw new CatalogError(`invalid SKU: ${sku}`);
   if (initialPrice.amount < 0) throw new CatalogError("price cannot be negative");
-  return { sku, productId, attributes: { ...attributes }, priceHistory: [{ effectiveFrom, price: initialPrice }] };
+  const weightGrams = options.weightGrams ?? 0;
+  const taxCategory = options.taxCategory ?? "standard";
+  if (!Number.isSafeInteger(weightGrams) || weightGrams < 0) throw new CatalogError("weight must be a non-negative integer of grams");
+  if (!TAX_CATEGORY.test(taxCategory)) throw new CatalogError(`invalid tax category: ${taxCategory}`);
+  return { sku, productId, attributes: { ...attributes }, weightGrams, taxCategory, priceHistory: [{ effectiveFrom, price: initialPrice }] };
 }
 
 /** Returns a new variant with an additional price point; effective dates must increase. */

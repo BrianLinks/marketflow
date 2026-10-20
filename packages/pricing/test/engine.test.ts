@@ -76,6 +76,10 @@ describe("shipping", () => {
     expect(() => e.price(ctxFor([line("A", 1, 100, { weightGrams: 6000 })]))).toThrow(/cannot carry/);
     expect(() => e.price(ctxFor([line("A", 1, 100)], { shippingMethodId: "air" }))).toThrow(PricingError);
   });
+  it("a method listing region * ships everywhere", () => {
+    const anywhere = { ...baseConfig, shippingMethods: [{ ...baseConfig.shippingMethods[0]!, regions: ["*"] }] };
+    expect(new PricingEngine(anywhere).price(ctxFor([line("A", 1, 100)], { region: "ZZ" })).shipping.amount).toBe(500);
+  });
   it("rejects tiers that do not ascend", () => {
     const bad = { ...baseConfig, shippingMethods: [{ ...baseConfig.shippingMethods[0]!, tiers: [{ upToGrams: 500, fee: usd(1) }, { upToGrams: 500, fee: usd(2) }] }] };
     expect(() => new PricingEngine(bad)).toThrow(/ascend/);

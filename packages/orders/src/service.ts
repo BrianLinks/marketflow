@@ -3,9 +3,11 @@ import type { Money } from "@marketflow/money";
 import {
   addItem,
   assertCanTransition,
+  assertQuoteMatches,
   createOrder,
   type Order,
   OrderError,
+  type OrderQuote,
   removeItem,
   subtotal,
   transition,
@@ -66,12 +68,16 @@ export class OrderService {
     return this.once(key, "removeItem", orderId, [sku], () => this.update(orderId, (o) => removeItem(o, sku)));
   }
 
-  /** Reserves stock for every line. All lines or none: partial reservations are released. */
-  checkout(key: string, orderId: string): Promise<Order> {
-    return this.once(key, "checkout", orderId, [], async () => {
+  /**
+   * Reserves stock for every line (all or none) and fixes the price. With a quote, the buyer
+   * pays the quote's total; without one, the plain sum of the lines.
+   */
+  checkout(key: string, orderId: string, quote: OrderQuote | null = null): Promise<Order> {
+    return this.once(key, "checkout", orderId, [quote?.inputs ?? null], async () => {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "reserved");
       if (order.lines.length === 0) throw new OrderError("EMPTY_CART", "cannot check out an empty cart");
+      if (quote) assertQuoteMatches(order, quote);
 
       const made: string[] = [];
       try {
@@ -87,7 +93,7 @@ export class OrderService {
         await Promise.allSettled(made.map((id) => this.inventory.release(id)));
         throw error;
       }
-      const next = transition(order, "reserved", this.clock(), { reservationIds: made });
+      const next = transition(order, "reserved", this.clock(), { reservationIds: made, ...(quote ? { quote } : {}) });
       await this.orders.save(next);
       return next;
     });
@@ -98,7 +104,7 @@ export class OrderService {
     return this.once(key, "pay", orderId, [method ?? null], async () => {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "paid");
-      const amount = subtotal(order);
+      const amount = order.quote ? order.quote.total : subtotal(order);
       const result = await this.payments.charge({ key, orderId, amount, ...(method === undefined ? {} : { method }) });
       if (result.status === "declined") throw new OrderError("PAYMENT_DECLINED", result.reason);
       const next = transition(order, "paid", this.clock(), { paidAmount: amount });
