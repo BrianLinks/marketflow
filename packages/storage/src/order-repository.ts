@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { money } from "@marketflow/money";
-import type { Order, OrderListing, OrderRepository } from "@marketflow/orders";
+import type { Order, OrderListing, OrderQuote, OrderRepository } from "@marketflow/orders";
 import { StorageError } from "./errors.js";
 import { inTransaction } from "./transaction.js";
 
@@ -9,7 +9,18 @@ interface RawMoney {
   currency: string;
 }
 
-type RawOrder = Omit<Order, "lines" | "paidAmount" | "refundDue" | "history"> & {
+interface RawQuote extends Omit<OrderQuote, "lines" | "subtotal" | "discountTotal" | "shipping" | "taxTotal" | "total" | "appliedPromotions"> {
+  lines: Array<{ sku: string; qty: number; gross: RawMoney; discount: RawMoney; net: RawMoney; tax: RawMoney }>;
+  subtotal: RawMoney;
+  discountTotal: RawMoney;
+  shipping: RawMoney;
+  taxTotal: RawMoney;
+  total: RawMoney;
+  appliedPromotions: Array<{ id: string; name: string; discount: RawMoney }>;
+}
+
+type RawOrder = Omit<Order, "lines" | "quote" | "paidAmount" | "refundDue" | "history"> & {
+  quote?: RawQuote | null;
   lines: Array<{ sku: string; qty: number; unitPrice: RawMoney }>;
   paidAmount: RawMoney | null;
   refundDue: RawMoney | null;
@@ -17,6 +28,20 @@ type RawOrder = Omit<Order, "lines" | "paidAmount" | "refundDue" | "history"> & 
 };
 
 const toMoney = (m: RawMoney | null) => (m ? money(m.amount, m.currency) : null);
+const m = (x: RawMoney) => money(x.amount, x.currency);
+
+function reviveQuote(q: RawQuote): OrderQuote {
+  return {
+    ...q,
+    lines: q.lines.map((l) => ({ ...l, gross: m(l.gross), discount: m(l.discount), net: m(l.net), tax: m(l.tax) })),
+    subtotal: m(q.subtotal),
+    discountTotal: m(q.discountTotal),
+    shipping: m(q.shipping),
+    taxTotal: m(q.taxTotal),
+    total: m(q.total),
+    appliedPromotions: q.appliedPromotions.map((p) => ({ ...p, discount: m(p.discount) })),
+  };
+}
 
 /** Rebuilds an Order from stored JSON, restoring Dates and re-validating every Money value. */
 function revive(body: string): Order {
@@ -24,6 +49,7 @@ function revive(body: string): Order {
   return {
     ...raw,
     customerId: raw.customerId ?? null,
+    quote: raw.quote ? reviveQuote(raw.quote) : null,
     lines: raw.lines.map((l) => ({ ...l, unitPrice: money(l.unitPrice.amount, l.unitPrice.currency) })),
     paidAmount: toMoney(raw.paidAmount),
     refundDue: toMoney(raw.refundDue),

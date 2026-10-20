@@ -2,7 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Category, Product, Variant } from "@marketflow/catalog";
 import { money } from "@marketflow/money";
 
-interface RawVariant extends Omit<Variant, "priceHistory"> {
+interface RawVariant extends Omit<Variant, "priceHistory" | "weightGrams" | "taxCategory"> {
+  weightGrams?: number;
+  taxCategory?: string;
   priceHistory: Array<{ effectiveFrom: string; price: { amount: number; currency: string } }>;
 }
 
@@ -10,6 +12,8 @@ const reviveVariant = (body: string): Variant => {
   const raw = JSON.parse(body) as RawVariant;
   return {
     ...raw,
+    weightGrams: raw.weightGrams ?? 0,
+    taxCategory: raw.taxCategory ?? "standard",
     priceHistory: raw.priceHistory.map((p) => ({
       effectiveFrom: new Date(p.effectiveFrom),
       price: money(p.price.amount, p.price.currency),

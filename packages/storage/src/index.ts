@@ -6,3 +6,5 @@ export * from "./inventory-store.js";
 export * from "./order-repository.js";
 export * from "./user-repository.js";
 export * from "./catalog-repository.js";
+export * from "./promotion-usage.js";
+export * from "./settings-repository.js";

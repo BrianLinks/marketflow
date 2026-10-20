@@ -81,6 +81,26 @@ ALTER TABLE orders ADD COLUMN customer_id TEXT;
 CREATE INDEX idx_orders_customer ON orders (customer_id);
 `,
   },
+  {
+    id: 3,
+    name: "promotion usage and pricing settings",
+    sql: `
+CREATE TABLE promotion_usage (
+  promotion_id TEXT NOT NULL,
+  order_id     TEXT NOT NULL,
+  customer_id  TEXT NOT NULL,
+  at           TEXT NOT NULL,
+  PRIMARY KEY (promotion_id, order_id)
+);
+CREATE INDEX idx_promotion_usage_customer ON promotion_usage (promotion_id, customer_id);
+
+CREATE TABLE pricing_settings (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  body       TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */
