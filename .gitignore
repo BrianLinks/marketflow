@@ -4,3 +4,8 @@ coverage/
 *.sqlite
 *.sqlite-journal
 .env
+
+data/
+*.db
+*.db-wal
+*.db-shm
