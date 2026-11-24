@@ -209,6 +209,79 @@ describe("hooks", () => {
   });
 });
 
+describe("stock holds around payment", () => {
+  const DAY = 24 * 3600 * 1000;
+  let now = Date.parse("2026-01-01T00:00:00Z");
+  const clock = () => new Date(now);
+  function shop() {
+    now = Date.parse("2026-01-01T00:00:00Z");
+    const inv = new InventoryService(new InMemoryInventoryStore(), { clock, ttlMs: 60_000 }); // checkout holds stock for 1 minute
+    const pay = new FakePayments();
+    const svc = new OrderService({ orders: new InMemoryOrderRepository(), inventory: inv, payments: pay, clock });
+    return { inv, pay, svc };
+  }
+  async function reserved(svc: OrderService, inv: InventoryService, id = "o1", qty = 3) {
+    await inv.receive("A", 10, "po");
+    await svc.createCart(`c-${id}`, id, "USD");
+    await svc.addItem(`a-${id}`, id, "A", qty, usd(1000));
+    await svc.checkout(`k-${id}`, id);
+  }
+
+  it("a paid order can ship days after the checkout hold would have lapsed", async () => {
+    const { inv, svc } = shop();
+    await reserved(svc, inv);
+    now += 30_000; // pays 30 seconds in, inside the 1 minute hold
+    await svc.pay("p1", "o1");
+    now += 3 * DAY; // shipped three days later
+    expect((await svc.fulfill("f1", "o1")).state).toBe("fulfilled");
+    expect(await inv.level("A")).toEqual({ onHand: 7, reserved: 0, available: 7 });
+    expect(await inv.verifyInvariants()).toEqual([]);
+  });
+
+  it("nobody is charged when the hold has already lapsed", async () => {
+    const { inv, pay, svc } = shop();
+    await reserved(svc, inv);
+    now += 61_000; // too late
+    expect(await code(svc.pay("p1", "o1"))).toBe("RESERVATION_EXPIRED");
+    expect(pay.calls).toHaveLength(0);
+    expect((await svc.get("o1"))?.state).toBe("reserved");
+  });
+
+  it("a paid order's stock stays held however long it waits, and cannot be sold to someone else", async () => {
+    const { inv, svc } = shop();
+    await reserved(svc, inv, "o1", 10); // all of it
+    now += 1000;
+    await svc.pay("p1", "o1");
+    now += 400 * DAY;
+    expect(await inv.level("A")).toEqual({ onHand: 10, reserved: 10, available: 0 });
+    await svc.createCart("c2", "o2", "USD");
+    await svc.addItem("a2", "o2", "A", 1, usd(1000));
+    expect(await code(svc.checkout("k2", "o2"))).toBe("INSUFFICIENT_STOCK");
+  });
+
+  it("cancelling a long-waiting paid order puts the stock back", async () => {
+    const { inv, svc } = shop();
+    await reserved(svc, inv);
+    now += 1000;
+    await svc.pay("p1", "o1");
+    now += 20 * DAY;
+    await svc.cancel("x1", "o1");
+    expect((await inv.level("A")).available).toBe(10);
+  });
+
+  it("a declined payment does not hold the stock for longer than one payment window", async () => {
+    const { inv, pay, svc } = shop();
+    await reserved(svc, inv);
+    now += 30_000;
+    pay.decline = true;
+    expect(await code(svc.pay("p1", "o1"))).toBe("PAYMENT_DECLINED");
+    now += 14 * 60_000; // still inside the 15 minute payment window
+    expect((await inv.level("A")).reserved).toBe(3);
+    now += 2 * 60_000; // past it
+    expect((await inv.level("A")).reserved).toBe(0);
+  });
+});
+
 describe("payments", () => {
   it("a decline keeps the order reserved and can be retried with a new key", async () => {
     await inventory.receive("A", 5, "po");

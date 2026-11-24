@@ -31,6 +31,8 @@ export interface OrderServiceDeps {
   readonly inventory: InventoryPort;
   readonly payments: PaymentPort;
   readonly hooks?: OrderHooks;
+  /** How long a payment attempt may hold the stock for. */
+  readonly paymentHoldMs?: number;
   readonly clock?: () => Date;
 }
 
@@ -46,6 +48,7 @@ export class OrderService {
   private readonly inventory: InventoryPort;
   private readonly payments: PaymentPort;
   private readonly hooks: OrderHooks;
+  private readonly paymentHoldMs: number;
   private readonly clock: () => Date;
   private readonly mutex = new KeyedMutex();
   private readonly registry = new IdempotencyRegistry<Order>(
@@ -57,6 +60,7 @@ export class OrderService {
     this.inventory = deps.inventory;
     this.payments = deps.payments;
     this.hooks = deps.hooks ?? {};
+    this.paymentHoldMs = deps.paymentHoldMs ?? 15 * 60 * 1000;
     this.clock = deps.clock ?? (() => new Date());
   }
 
@@ -120,8 +124,14 @@ export class OrderService {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "paid");
       const amount = order.quote ? order.quote.total : subtotal(order);
+
+      // Nobody is charged for stock we can no longer promise: this fails first if a hold has lapsed.
+      const until = new Date(this.clock().getTime() + this.paymentHoldMs);
+      for (const id of order.reservationIds) await this.inventory.extend(id, until);
       const result = await this.payments.charge({ key, orderId, amount, ...(method === undefined ? {} : { method }) });
       if (result.status === "declined") throw new OrderError("PAYMENT_DECLINED", result.reason);
+      // Paid: the stock now belongs to this order until it is shipped or cancelled.
+      for (const id of order.reservationIds) await this.inventory.pin(id);
       await this.hooks.afterCharge?.(order, { amount, reference: result.reference });
       const next = transition(order, "paid", this.clock(), { paidAmount: amount });
       await this.orders.save(next);

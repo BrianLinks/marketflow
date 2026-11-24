@@ -6,6 +6,10 @@ export interface InventoryPort {
   reserve(req: { key: string; sku: string; qty: number }): Promise<{ id: string }>;
   commit(reservationId: string): Promise<unknown>;
   release(reservationId: string): Promise<unknown>;
+  /** Keep a hold alive until at least `until`; refuses a hold that has already lapsed. */
+  extend(reservationId: string, until: Date): Promise<unknown>;
+  /** Hold the stock until it is shipped or released. */
+  pin(reservationId: string): Promise<unknown>;
 }
 
 export interface PaymentRequest {

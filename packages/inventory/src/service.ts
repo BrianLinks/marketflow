@@ -5,6 +5,9 @@ import {
   type Reservation,
 } from "./types.js";
 
+/** A reservation that never expires: the stock stays held until it is committed or released. */
+export const NO_EXPIRY = new Date("9999-12-31T23:59:59.999Z");
+
 export interface StockLevel {
   readonly onHand: number;
   readonly reserved: number;
@@ -102,6 +105,29 @@ export class InventoryService {
       tx.putReservation(reservation);
       return reservation;
     });
+  }
+
+  /**
+   * Keeps a reservation alive until at least `until`. It never shortens a hold, so repeating it is harmless,
+   * and it refuses a hold that has already lapsed, because that stock may have been sold to someone else.
+   */
+  extend(id: string, until: Date): Promise<Reservation> {
+    return this.store.transaction((tx) => {
+      const r = this.mustFind(tx, id);
+      if (r.status !== "active") throw new InventoryError("INVALID_STATE", `reservation is ${r.status}`);
+      if (r.expiresAt.getTime() <= this.clock().getTime()) {
+        throw new InventoryError("RESERVATION_EXPIRED", `reservation ${id} expired`);
+      }
+      if (until.getTime() <= r.expiresAt.getTime()) return r;
+      const next: Reservation = { ...r, expiresAt: until };
+      tx.putReservation(next);
+      return next;
+    });
+  }
+
+  /** Holds the stock until it is shipped or released. Used once an order is paid. */
+  pin(id: string): Promise<Reservation> {
+    return this.extend(id, NO_EXPIRY);
   }
 
   /** Turns an active reservation into a permanent stock deduction. Repeating it is a no-op. */

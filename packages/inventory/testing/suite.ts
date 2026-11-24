@@ -107,6 +107,49 @@ export function inventorySuite(label: string, makeStore: () => InventoryStore): 
       });
     });
 
+    describe("extending a hold", () => {
+      it("keeps stock held past the original expiry", async () => {
+        await svc.receive("A", 5, "po");
+        const r = await svc.reserve({ key: "k", sku: "A", qty: 5 });
+        await svc.extend(r.id, new Date(clock.now().getTime() + 600_000)); // to 10 minutes from now
+        clock.advance(61_000); // past the original 60 s hold
+        expect((await svc.level("A")).reserved).toBe(5);
+        expect(await code(svc.reserve({ key: "k2", sku: "A", qty: 1 }))).toBe("INSUFFICIENT_STOCK");
+        clock.advance(600_000);
+        expect((await svc.level("A")).reserved).toBe(0); // and it does lapse eventually
+      });
+      it("never shortens a hold, so repeating or reordering requests is harmless", async () => {
+        await svc.receive("A", 5, "po");
+        const r = await svc.reserve({ key: "k", sku: "A", qty: 5 });
+        await svc.extend(r.id, new Date(clock.now().getTime() + 600_000));
+        const again = await svc.extend(r.id, new Date(clock.now().getTime() + 1_000)); // asks for less
+        expect(again.expiresAt.getTime()).toBe(clock.now().getTime() + 600_000);
+      });
+      it("refuses a hold that has already lapsed, or one that is not active", async () => {
+        await svc.receive("A", 5, "po");
+        const r = await svc.reserve({ key: "k", sku: "A", qty: 5 });
+        clock.advance(61_000);
+        expect(await code(svc.extend(r.id, new Date(clock.now().getTime() + 600_000)))).toBe("RESERVATION_EXPIRED");
+        const r2 = await svc.reserve({ key: "k2", sku: "A", qty: 2 });
+        await svc.release(r2.id);
+        expect(await code(svc.extend(r2.id, new Date(clock.now().getTime() + 600_000)))).toBe("INVALID_STATE");
+        expect(await code(svc.extend("nope", new Date()))).toBe("RESERVATION_NOT_FOUND");
+      });
+      it("a pinned hold survives any amount of time and can still be committed or released", async () => {
+        await svc.receive("A", 5, "po");
+        const kept = await svc.reserve({ key: "k", sku: "A", qty: 3 });
+        const freed = await svc.reserve({ key: "k2", sku: "A", qty: 2 });
+        await svc.pin(kept.id);
+        await svc.pin(freed.id);
+        clock.advance(400 * 24 * 3600 * 1000);
+        expect(await svc.level("A")).toEqual({ onHand: 5, reserved: 5, available: 0 });
+        await svc.commit(kept.id);
+        await svc.release(freed.id);
+        expect(await svc.level("A")).toEqual({ onHand: 2, reserved: 0, available: 2 });
+        expect(await svc.verifyInvariants()).toEqual([]);
+      });
+    });
+
     describe("receiveOnce", () => {
       it("records a receipt once, however many times it is repeated", async () => {
         await svc.receiveOnce("A", 3, "return-1:A");
