@@ -27,7 +27,20 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - Payments, shipping and cancellation drive the books through order hooks; returns, refund summaries and a reconciliation report are available through the API (`POST /orders/:id/returns`, `GET /orders/:id/refunds`, `GET /admin/reconciliation`). Return policy is part of the pricing settings.
 - Idempotent stock receipts (`receiveOnce`) so a retried return cannot restock twice.
 
+- Staff dashboard (`@marketflow/web`): sales trend chart, KPI cards, promotion performance, inventory warnings with restock and supplier actions, customer segments, orders (ship, cancel and refund, process returns), inventory, products (create, change price, hide). Served by the API from the same address.
+- Analytics endpoints derived from the books; full stock list, all-products list, purchase orders, local supplier outbox (migration 5).
+- Seed generator (`npm run seed`) that plays 60 days of trading through the real services.
+
+- Customers page: search, filter by group, sort by spend; each customer's orders and lifetime spend, tied to the books. Orders and customers can be opened by address.
+- Promotions page: create, edit, pause, resume and delete (never-used only) promotions, with live usage and the discount each has given. Administrators change; staff read. Edits are queued so two administrators cannot overwrite each other.
+- Browser test suite (Playwright) with an automated accessibility scan and phone/tablet layout checks.
+
 ### Fixed
+- Contrast: secondary text, change percentages and primary buttons now meet the 4.5:1 text standard. Two buttons now have spoken names that contain their visible words.
+- Fast clicks on "Next" in the customer list are no longer undone by the search box's timer.
+- Paid orders keep their stock until shipped or cancelled; payment now checks the hold first and refuses before charging if it has lapsed (shipping used to fail for orders paid more than 15 minutes after checkout).
+- Dashboard cards now say so when a refresh fails instead of silently showing old figures.
+- Chart axis could produce `NaN` for vanishingly small values (found by a property test).
 - `.gitignore` now excludes local databases.
 - Remove-item route rejected its own URL because shared path validation was too strict (found by the ownership tests).
 - Reservation ids are now random UUIDs; the old per-process counter could collide across instances and restarts.

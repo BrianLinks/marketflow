@@ -11,3 +11,7 @@ data/
 *.db-shm
 *.sqlite
 *.sqlite-journal
+
+test-results/
+playwright-report/
+blob-report/
