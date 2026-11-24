@@ -12,7 +12,8 @@
     "@marketflow/catalog": "*",
     "@marketflow/inventory": "*",
     "@marketflow/money": "*",
-    "@marketflow/orders": "*"
+    "@marketflow/orders": "*",
+    "@marketflow/refunds": "*"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

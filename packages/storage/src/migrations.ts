@@ -101,6 +101,63 @@ CREATE TABLE pricing_settings (
 );
 `,
   },
+  {
+    id: 4,
+    name: "refund books: journal, settlements, return state",
+    sql: `
+CREATE TABLE journal_postings (
+  seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref         TEXT NOT NULL UNIQUE,
+  order_id    TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('sale', 'refund', 'cancellation')),
+  at          TEXT NOT NULL,
+  currency    TEXT NOT NULL,
+  fingerprint TEXT NOT NULL
+);
+CREATE INDEX idx_journal_postings_order ON journal_postings (order_id);
+
+CREATE TABLE journal_lines (
+  posting_seq INTEGER NOT NULL REFERENCES journal_postings (seq),
+  line_no     INTEGER NOT NULL,
+  account     TEXT    NOT NULL,
+  debit       INTEGER NOT NULL CHECK (debit >= 0),
+  credit      INTEGER NOT NULL CHECK (credit >= 0),
+  CHECK (NOT (debit > 0 AND credit > 0)),
+  PRIMARY KEY (posting_seq, line_no)
+);
+
+CREATE TABLE settlement_records (
+  ref      TEXT PRIMARY KEY,
+  amount   INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  at       TEXT NOT NULL
+);
+
+-- The books can be added to, never rewritten.
+CREATE TRIGGER journal_postings_append_only_update BEFORE UPDATE ON journal_postings
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only'); END;
+CREATE TRIGGER journal_postings_append_only_delete BEFORE DELETE ON journal_postings
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only'); END;
+CREATE TRIGGER journal_lines_append_only_update BEFORE UPDATE ON journal_lines
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only'); END;
+CREATE TRIGGER journal_lines_append_only_delete BEFORE DELETE ON journal_lines
+BEGIN SELECT RAISE(ABORT, 'the journal is append-only'); END;
+CREATE TRIGGER settlement_records_append_only_update BEFORE UPDATE ON settlement_records
+BEGIN SELECT RAISE(ABORT, 'settlement records are append-only'); END;
+CREATE TRIGGER settlement_records_append_only_delete BEFORE DELETE ON settlement_records
+BEGIN SELECT RAISE(ABORT, 'settlement records are append-only'); END;
+
+CREATE TABLE return_books (
+  order_id TEXT PRIMARY KEY,
+  body     TEXT NOT NULL
+);
+CREATE TABLE return_requests (
+  key         TEXT PRIMARY KEY,
+  fingerprint TEXT NOT NULL,
+  result      TEXT
+);
+`,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */

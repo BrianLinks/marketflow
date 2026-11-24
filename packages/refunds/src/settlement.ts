@@ -8,8 +8,14 @@ export interface SettlementRecord {
   readonly at: Date;
 }
 
+/** The provider's settlement report. The in-memory log and the SQLite one both satisfy this. */
+export interface SettlementPort {
+  append(record: SettlementRecord): SettlementRecord;
+  records(): readonly SettlementRecord[];
+}
+
 /** Stand-in for the payment provider's settlement report. Idempotent by reference. */
-export class SettlementLog {
+export class SettlementLog implements SettlementPort {
   private readonly rows = new Map<string, SettlementRecord>();
 
   append(record: SettlementRecord): SettlementRecord {

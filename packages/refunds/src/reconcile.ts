@@ -1,4 +1,4 @@
-import type { Journal } from "./journal.js";
+import type { JournalPort } from "./journal.js";
 import type { SettlementRecord } from "./settlement.js";
 
 export interface ReconciliationReport {
@@ -22,7 +22,7 @@ export interface ReconciliationReport {
  * 2. every cash movement in the journal matches the provider's settlement record, and vice versa;
  * 3. no order has been refunded more cash than it captured.
  */
-export function reconcile(journal: Journal, settlements: readonly SettlementRecord[], currency: string): ReconciliationReport {
+export function reconcile(journal: JournalPort, settlements: readonly SettlementRecord[], currency: string): ReconciliationReport {
   const problems: string[] = [];
   const trial = journal.trialBalance(currency);
   if (!trial.balanced) problems.push(`debits ${trial.totalDebits} do not equal credits ${trial.totalCredits}`);

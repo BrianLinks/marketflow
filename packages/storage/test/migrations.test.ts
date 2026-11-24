@@ -10,7 +10,10 @@ describe("migrations", () => {
   it("creates the schema and records what was applied", () => {
     const db = fresh();
     expect(migrate(db)).toEqual(MIGRATIONS.map((m) => m.id));
-    expect(tables(db)).toEqual(["categories", "orders", "pricing_settings", "products", "promotion_usage", "reservations", "schema_migrations", "stock_entries", "users", "variants"]);
+    expect(tables(db)).toEqual([
+      "categories", "journal_lines", "journal_postings", "orders", "pricing_settings", "products", "promotion_usage",
+      "reservations", "return_books", "return_requests", "schema_migrations", "settlement_records", "stock_entries", "users", "variants",
+    ]);
     expect(db.prepare("SELECT id, name FROM schema_migrations ORDER BY id").all()).toEqual(MIGRATIONS.map((m) => ({ id: m.id, name: m.name })));
   });
 
