@@ -57,4 +57,14 @@ export class SqliteUserRepository {
   async setRole(id: string, role: Role): Promise<void> {
     this.updateRole.run(role, id);
   }
+
+  /** Looks up many users at once, for showing names next to orders. Unknown ids are simply absent. */
+  async findByIds(ids: readonly string[]): Promise<Map<string, UserRecord>> {
+    const out = new Map<string, UserRecord>();
+    for (const id of new Set(ids)) {
+      const row = this.byId.get(id);
+      if (row) out.set(id, toUser(row));
+    }
+    return out;
+  }
 }

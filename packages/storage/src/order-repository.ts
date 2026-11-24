@@ -72,7 +72,7 @@ export class SqliteOrderRepository implements OrderRepository, OrderListing {
     this.selectBody = db.prepare("SELECT body FROM orders WHERE id = ?");
     this.selectVersion = db.prepare("SELECT version FROM orders WHERE id = ?");
     this.upsert = db.prepare(
-      `INSERT INTO orders (id, state, version, body, customer_id) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO orders (id, state, version, body, customer_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET state = excluded.state, version = excluded.version,
          body = excluded.body, customer_id = excluded.customer_id`,
     );
@@ -91,7 +91,7 @@ export class SqliteOrderRepository implements OrderRepository, OrderListing {
       if (row && Number(row.version) >= order.version) {
         throw new StorageError("STALE_WRITE", `order ${order.id} is at version ${row.version}; cannot save version ${order.version}`);
       }
-      this.upsert.run(order.id, order.state, order.version, JSON.stringify(order), order.customerId);
+      this.upsert.run(order.id, order.state, order.version, JSON.stringify(order), order.customerId, order.history[0]?.at.toISOString() ?? null);
     });
   }
 
@@ -101,5 +101,21 @@ export class SqliteOrderRepository implements OrderRepository, OrderListing {
 
   async listAll(limit: number, offset: number): Promise<Order[]> {
     return (this.everything.all(limit, offset) as { body: string }[]).map((r) => revive(r.body));
+  }
+
+  /** Orders newest first, optionally narrowed to one customer and/or one state. */
+  async search(filter: { customerId?: string; state?: string; limit: number; offset: number }): Promise<Order[]> {
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (filter.customerId !== undefined) {
+      where.push("customer_id = ?");
+      args.push(filter.customerId);
+    }
+    if (filter.state !== undefined) {
+      where.push("state = ?");
+      args.push(filter.state);
+    }
+    const sql = `SELECT body FROM orders ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY rowid DESC LIMIT ? OFFSET ?`;
+    return (this.db.prepare(sql).all(...args, filter.limit, filter.offset) as { body: string }[]).map((r) => revive(r.body));
   }
 }

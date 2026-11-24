@@ -158,6 +158,39 @@ CREATE TABLE return_requests (
 );
 `,
   },
+  {
+    id: 5,
+    name: "dashboard support: order dates, purchase orders, supplier outbox",
+    sql: `
+ALTER TABLE orders ADD COLUMN created_at TEXT;
+UPDATE orders SET created_at = json_extract(body, '$.history[0].at') WHERE created_at IS NULL;
+CREATE INDEX idx_orders_created ON orders (created_at);
+CREATE INDEX idx_orders_state ON orders (state);
+CREATE INDEX idx_journal_postings_at ON journal_postings (at);
+
+CREATE TABLE purchase_orders (
+  id          TEXT PRIMARY KEY,
+  sku         TEXT NOT NULL,
+  qty         INTEGER NOT NULL CHECK (qty > 0),
+  status      TEXT NOT NULL CHECK (status IN ('ordered', 'received', 'cancelled')),
+  created_by  TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  received_at TEXT
+);
+CREATE INDEX idx_purchase_orders_sku ON purchase_orders (sku, status);
+
+-- Messages the shop would send to suppliers. Nothing is emailed; they are kept here for staff to review.
+CREATE TABLE outbox (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  recipient  TEXT NOT NULL,
+  subject    TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */
