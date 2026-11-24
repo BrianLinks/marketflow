@@ -23,7 +23,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - Variants carry a weight and a tax category. Migration 3 adds coupon usage and pricing settings.
 - `npm run demo` walks a complete purchase against a running server.
 
+- Refund books are durable: the double-entry journal, provider settlement records, return state and idempotency records are stored in SQLite (migration 4), append-only, and written in one all-or-nothing transaction per money movement. Transactions now nest.
+- Payments, shipping and cancellation drive the books through order hooks; returns, refund summaries and a reconciliation report are available through the API (`POST /orders/:id/returns`, `GET /orders/:id/refunds`, `GET /admin/reconciliation`). Return policy is part of the pricing settings.
+- Idempotent stock receipts (`receiveOnce`) so a retried return cannot restock twice.
+
 ### Fixed
+- `.gitignore` now excludes local databases.
 - Remove-item route rejected its own URL because shared path validation was too strict (found by the ownership tests).
 - Reservation ids are now random UUIDs; the old per-process counter could collide across instances and restarts.
 

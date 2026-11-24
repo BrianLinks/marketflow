@@ -1,11 +1,13 @@
 node_modules/
 dist/
 coverage/
-*.sqlite
-*.sqlite-journal
 .env
+.DS_Store
 
+# Local databases (they hold real account data, including password hashes)
 data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-journal

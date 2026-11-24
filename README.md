@@ -9,7 +9,7 @@ Early development. Implemented so far:
 - `packages/inventory`: append-only stock ledger, TTL reservations, idempotency, invariants (concurrency and property tests)
 - `packages/orders`: cart, order state machine, idempotent commands, all-or-nothing checkout
 - `packages/pricing`: promotions (percent, fixed, BOGO, stacking, caps), tax (inclusive/exclusive, multi-rate), tiered shipping; used by checkout
-- `packages/refunds`: partial returns, restocking fees, cancellation refunds, double-entry journal, reconciliation reports
+- `packages/refunds`: partial returns, restocking fees, cancellation refunds, double-entry journal, reconciliation reports; durable and wired to payments
 - `packages/concurrency`: per-key mutex and idempotency registry shared by the services
 - `packages/storage`: SQLite (built-in `node:sqlite`) stores for inventory, orders, users and catalog; migrations; DB-level safeguards
 
@@ -36,7 +36,7 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=a-long-password-you-choose npm run de
 ```
 The server listens on http://127.0.0.1:3000 and stores data in `./data/marketflow.db`. Sign in with `POST /auth/login` to get a token, then send it as `Authorization: Bearer <token>`. Every order-changing request needs an `Idempotency-Key` header. See `.env.example` for all settings; production refuses to start with the development secret.
 
-To watch one complete purchase happen (pricing rules, a product, a cart, a coupon, tax, shipping, payment, shipping the order), keep the server running, open a **second** terminal in the project folder, set the same two variables, and run:
+To watch one complete purchase happen (pricing rules, a product, a cart, a coupon, tax, shipping, payment, shipping the order, a return and the books), keep the server running, open a **second** terminal in the project folder, set the same two variables, and run:
 ```powershell
 $env:ADMIN_EMAIL = "you@example.com"
 $env:ADMIN_PASSWORD = "the-same-password"
