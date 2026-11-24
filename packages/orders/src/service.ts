@@ -14,10 +14,23 @@ import {
 } from "./order.js";
 import type { InventoryPort, OrderRepository, PaymentPort } from "./ports.js";
 
+/**
+ * Side effects that must happen as part of a transition, such as booking the sale.
+ * Each runs after the real-world step succeeded and before the order is saved, so if one
+ * fails the order stays where it was and the same request can be retried. They must be idempotent.
+ */
+export interface OrderHooks {
+  afterCharge?(order: Order, charge: { amount: Money; reference: string }): Promise<void>;
+  afterFulfilled?(order: Order): Promise<void>;
+  /** Called with the order as it was before cancelling, so a paid order can be recognised and refunded. */
+  afterCancelled?(order: Order): Promise<void>;
+}
+
 export interface OrderServiceDeps {
   readonly orders: OrderRepository;
   readonly inventory: InventoryPort;
   readonly payments: PaymentPort;
+  readonly hooks?: OrderHooks;
   readonly clock?: () => Date;
 }
 
@@ -32,6 +45,7 @@ export class OrderService {
   private readonly orders: OrderRepository;
   private readonly inventory: InventoryPort;
   private readonly payments: PaymentPort;
+  private readonly hooks: OrderHooks;
   private readonly clock: () => Date;
   private readonly mutex = new KeyedMutex();
   private readonly registry = new IdempotencyRegistry<Order>(
@@ -42,6 +56,7 @@ export class OrderService {
     this.orders = deps.orders;
     this.inventory = deps.inventory;
     this.payments = deps.payments;
+    this.hooks = deps.hooks ?? {};
     this.clock = deps.clock ?? (() => new Date());
   }
 
@@ -107,6 +122,7 @@ export class OrderService {
       const amount = order.quote ? order.quote.total : subtotal(order);
       const result = await this.payments.charge({ key, orderId, amount, ...(method === undefined ? {} : { method }) });
       if (result.status === "declined") throw new OrderError("PAYMENT_DECLINED", result.reason);
+      await this.hooks.afterCharge?.(order, { amount, reference: result.reference });
       const next = transition(order, "paid", this.clock(), { paidAmount: amount });
       await this.orders.save(next);
       return next;
@@ -119,6 +135,7 @@ export class OrderService {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "fulfilled");
       for (const id of order.reservationIds) await this.inventory.commit(id);
+      await this.hooks.afterFulfilled?.(order);
       const next = transition(order, "fulfilled", this.clock());
       await this.orders.save(next);
       return next;
@@ -131,6 +148,7 @@ export class OrderService {
       const order = await this.load(orderId);
       assertCanTransition(order.state, "cancelled");
       for (const id of order.reservationIds) await this.inventory.release(id);
+      await this.hooks.afterCancelled?.(order);
       const refundDue = order.state === "paid" ? order.paidAmount : null;
       const next = transition(order, "cancelled", this.clock(), refundDue ? { refundDue } : {});
       await this.orders.save(next);

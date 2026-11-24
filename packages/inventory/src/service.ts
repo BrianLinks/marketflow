@@ -50,6 +50,18 @@ export class InventoryService {
     });
   }
 
+  /**
+   * Like `receive`, but safe to repeat: a receipt with the same SKU and reference is recorded once.
+   * Used when the reference is unique by construction, such as a return line.
+   */
+  async receiveOnce(sku: string, qty: number, ref: string): Promise<void> {
+    assertQty(qty);
+    await this.store.transaction((tx) => {
+      if (tx.entries(sku).some((e) => e.reason === "receive" && e.ref === ref)) return;
+      tx.append({ sku, delta: qty, reason: "receive", ref, at: this.clock() });
+    });
+  }
+
   /** Signed correction (stock-take). Cannot push on-hand below what is reserved. */
   async adjust(sku: string, delta: number, ref: string): Promise<void> {
     if (!Number.isSafeInteger(delta) || delta === 0) {

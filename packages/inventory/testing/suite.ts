@@ -107,6 +107,24 @@ export function inventorySuite(label: string, makeStore: () => InventoryStore): 
       });
     });
 
+    describe("receiveOnce", () => {
+      it("records a receipt once, however many times it is repeated", async () => {
+        await svc.receiveOnce("A", 3, "return-1:A");
+        await svc.receiveOnce("A", 3, "return-1:A");
+        expect((await svc.level("A")).onHand).toBe(3);
+      });
+      it("treats a different reference, or a different SKU, as a new receipt", async () => {
+        await svc.receiveOnce("A", 3, "r1");
+        await svc.receiveOnce("A", 2, "r2");
+        await svc.receiveOnce("B", 4, "r1");
+        expect((await svc.level("A")).onHand).toBe(5);
+        expect((await svc.level("B")).onHand).toBe(4);
+      });
+      it("still rejects bad quantities", async () => {
+        expect(await code(svc.receiveOnce("A", 0, "r1"))).toBe("INVALID_QUANTITY");
+      });
+    });
+
     describe("adjustments", () => {
       it("cannot drop on-hand below reserved", async () => {
         await svc.receive("A", 10, "po-1");

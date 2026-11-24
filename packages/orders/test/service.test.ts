@@ -149,6 +149,66 @@ describe("checkout with a quote", () => {
   });
 });
 
+describe("hooks", () => {
+  const seen: string[] = [];
+  const withHooks = (hooks: import("../src/index.js").OrderHooks) => {
+    seen.length = 0;
+    orders = new OrderService({ orders: new InMemoryOrderRepository(), inventory, payments, hooks });
+  };
+
+  it("run at the right moments, in order, with the right orders", async () => {
+    withHooks({
+      afterCharge: async (o, c) => void seen.push(`charge:${o.state}:${c.amount.amount}:${c.reference}`),
+      afterFulfilled: async (o) => void seen.push(`fulfilled:${o.state}`),
+      afterCancelled: async (o) => void seen.push(`cancelled:${o.state}`),
+    });
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 2, 500]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    await orders.fulfill("f1", "o1");
+    await readyCart("o2", [["A", 1, 500]]);
+    await orders.checkout("c2", "o2");
+    await orders.pay("p2", "o2");
+    await orders.cancel("x2", "o2");
+    expect(seen).toEqual(["charge:reserved:1000:pay-1", "fulfilled:paid", "charge:reserved:500:pay-2", "cancelled:paid"]);
+  });
+
+  it("a failing payment hook leaves the order unpaid so the same request can be retried", async () => {
+    let fail = true;
+    withHooks({ afterCharge: async () => { if (fail) throw new Error("books unavailable"); } });
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 1, 500]]);
+    await orders.checkout("c1", "o1");
+    await expect(orders.pay("p1", "o1")).rejects.toThrow("books unavailable");
+    expect((await orders.get("o1"))?.state).toBe("reserved");
+    fail = false;
+    expect((await orders.pay("p1", "o1")).state).toBe("paid");
+  });
+
+  it("a failing cancel hook does not cancel the order or lose the stock hold decision", async () => {
+    let fail = true;
+    withHooks({ afterCancelled: async () => { if (fail) throw new Error("refund failed"); } });
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 1, 500]]);
+    await orders.checkout("c1", "o1");
+    await orders.pay("p1", "o1");
+    await expect(orders.cancel("x1", "o1")).rejects.toThrow("refund failed");
+    expect((await orders.get("o1"))?.state).toBe("paid");
+    fail = false;
+    expect((await orders.cancel("x1", "o1")).state).toBe("cancelled");
+    expect((await inventory.level("A")).available).toBe(10);
+  });
+
+  it("an order service without hooks behaves as before", async () => {
+    withHooks({});
+    await inventory.receive("A", 10, "po");
+    await readyCart("o1", [["A", 1, 500]]);
+    await orders.checkout("c1", "o1");
+    expect((await orders.pay("p1", "o1")).state).toBe("paid");
+  });
+});
+
 describe("payments", () => {
   it("a decline keeps the order reserved and can be retried with a new key", async () => {
     await inventory.receive("A", 5, "po");
