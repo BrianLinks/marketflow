@@ -2,13 +2,17 @@ import type { FastifyInstance } from "fastify";
 import { openDatabase } from "@marketflow/storage";
 import type { Role } from "@marketflow/storage";
 import { buildApp, type BuildOptions, createServices, loadConfig, type Services } from "../src/index.js";
+import { seedDemoData, type SeedOptions } from "../src/seed.js";
 import { signToken } from "../src/auth/tokens.js";
 import { hashPassword } from "../src/auth/passwords.js";
 
 export const SECRET = "t".repeat(40);
 
 export class TestClock {
-  constructor(private ms = Date.parse("2026-06-01T12:00:00Z")) {}
+  private ms: number;
+  constructor(ms?: number) {
+    this.ms = ms ?? Date.parse("2026-06-01T12:00:00Z");
+  }
   now = () => new Date(this.ms);
   advance(ms: number) {
     this.ms += ms;
@@ -32,10 +36,17 @@ export interface TestApp {
 let counter = 0;
 export const key = (label = "k") => `${label}-${String(++counter).padStart(6, "0")}`;
 
-export async function createTestApp(env: Record<string, string> = {}, extend?: BuildOptions["extend"]): Promise<TestApp> {
+export async function createTestApp(
+  env: Record<string, string> = {},
+  extend?: BuildOptions["extend"],
+  opts: { now?: Date; seed?: SeedOptions } = {},
+): Promise<TestApp> {
   const config = loadConfig({ NODE_ENV: "test", JWT_SECRET: SECRET, LOG_LEVEL: "silent", ...env });
-  const clock = new TestClock();
-  const services = createServices(openDatabase(), clock.now);
+  const clock = new TestClock(opts.now?.getTime());
+  const db = openDatabase();
+  // Optionally fill the shop with a story first (played through the real services), then serve it.
+  if (opts.seed) await seedDemoData(db, { now: clock.now(), ...opts.seed });
+  const services = createServices(db, clock.now);
   const app = await buildApp({ config, services, ...(extend ? { extend } : {}) });
   await app.ready();
 

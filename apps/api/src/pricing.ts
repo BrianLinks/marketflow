@@ -37,8 +37,13 @@ const promotion = z.strictObject({
   maxUses: z.number().int().min(1).optional(),
   maxUsesPerCustomer: z.number().int().min(1).optional(),
   minSubtotalMinor: z.number().int().min(0).optional(),
+  /** A paused promotion stays on file (with its history) but is not offered at checkout. Missing means on. */
+  enabled: z.boolean().optional(),
   effect,
 });
+export const promotionSchema = promotion;
+/** What an admin supplies when creating or replacing a promotion; the server owns the id. */
+export const promotionInput = promotion.omit({ id: true });
 
 /** The store's pricing rules as an admin edits them: plain JSON, amounts in minor units. */
 export const settingsSchema = z.strictObject({
@@ -83,7 +88,7 @@ function toEffect(e: PricingSettings["promotions"][number]["effect"], currency: 
   return { type: "bogo", buyQty: e.buyQty, getQty: e.getQty, getBps: e.getBps, target: e.target };
 }
 
-export function toPricingConfig(s: PricingSettings, currency: string): PricingConfig {
+export function toPricingConfig(s: PricingSettings, currency: string, opts: { includeDisabled?: boolean } = {}): PricingConfig {
   return {
     pricesIncludeTax: s.pricesIncludeTax,
     shippingTaxCategory: s.shippingTaxCategory,
@@ -95,7 +100,7 @@ export function toPricingConfig(s: PricingSettings, currency: string): PricingCo
       tiers: m.tiers.map((t) => ({ upToGrams: t.upToGrams, fee: money(t.feeMinor, currency) })),
       ...(m.freeOverNetMinor === undefined ? {} : { freeOverNet: money(m.freeOverNetMinor, currency) }),
     })),
-    promotions: s.promotions.map(
+    promotions: s.promotions.filter((p) => opts.includeDisabled || p.enabled !== false).map(
       (p): Promotion => ({
         id: p.id,
         name: p.name,
@@ -128,6 +133,7 @@ export interface PricingBundle {
 
 /** Builds the engine from the saved settings (or the defaults). Throws if the settings are invalid. */
 export function buildPricing(settings: PricingSettings, currency: string): PricingBundle {
+  new PricingEngine(toPricingConfig(settings, currency, { includeDisabled: true })); // validates every promotion, even paused ones
   const config = toPricingConfig(settings, currency);
   return { settings, config, engine: new PricingEngine(config) };
 }

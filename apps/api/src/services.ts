@@ -3,9 +3,11 @@ import { InventoryService } from "@marketflow/inventory";
 import { OrderService } from "@marketflow/orders";
 import { ReturnService } from "@marketflow/refunds";
 import {
+  SqliteAnalytics,
   SqliteCatalogRepository,
   SqliteInventoryStore,
   SqliteJournal,
+  SqliteOps,
   SqliteOrderRepository,
   SqlitePricingSettings,
   SqlitePromotionUsage,
@@ -27,6 +29,8 @@ export interface Services {
   readonly usage: SqlitePromotionUsage;
   readonly settings: SqlitePricingSettings;
   readonly returns: ReturnService;
+  readonly analytics: SqliteAnalytics;
+  readonly ops: SqliteOps;
   readonly payments: SimulatedPayments;
   readonly clock: () => Date;
 }
@@ -62,7 +66,7 @@ export function createServices(db: DatabaseSync, clock: () => Date = () => new D
     },
   });
 
-  return { users: new SqliteUserRepository(db), catalog: new SqliteCatalogRepository(db), inventory, orders, orderRepo, usage: new SqlitePromotionUsage(db), settings: new SqlitePricingSettings(db), returns, payments, clock };
+  return { users: new SqliteUserRepository(db), catalog: new SqliteCatalogRepository(db), inventory, orders, orderRepo, usage: new SqlitePromotionUsage(db), settings: new SqlitePricingSettings(db), returns, analytics: new SqliteAnalytics(db), ops: new SqliteOps(db), payments, clock };
 }
 
 /** Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD, once. Does nothing if it already exists. */

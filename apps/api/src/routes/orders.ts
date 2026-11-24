@@ -9,6 +9,7 @@ import { HttpError } from "../errors.js";
 import { currentUser, idempotencyKey, money, parse } from "../http.js";
 import { loadAccessibleOrder, present, presentQuote } from "../order-view.js";
 import { checkoutBody, priceOrder } from "../pricing.js";
+import { checkoutOrder } from "../workflows.js";
 
 const orderId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -16,7 +17,11 @@ const itemParam = z.object({ id: orderId, sku: z.string().regex(/^[A-Za-z0-9-]{2
 // The client chooses what and how many. Prices never come from the client.
 const addItemBody = z.strictObject({ sku: z.string().regex(/^[A-Za-z0-9-]{2,32}$/), qty: z.number().int().min(1).max(1000) });
 const payBody = z.strictObject({ paymentMethod: z.string().min(1).max(64).optional() });
-const page = z.strictObject({ limit: z.coerce.number().int().min(1).max(100).default(20), offset: z.coerce.number().int().min(0).default(0) });
+const page = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+  state: z.enum(["cart", "reserved", "paid", "fulfilled", "cancelled", "returned"]).optional(),
+});
 const anyUser = ["customer", "staff", "admin"] as const;
 const staff = ["staff", "admin"] as const;
 
@@ -34,13 +39,30 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
   });
 
   app.get("/orders", { config: { access: anyUser } }, async (req) => {
-    const { limit, offset } = parse(page, req.query);
+    const { limit, offset, state } = parse(page, req.query);
     const user = currentUser(req);
-    const list = user.role === "customer" ? await orderRepo.listByCustomer(user.id, limit, offset) : await orderRepo.listAll(limit, offset);
-    return { orders: list.map(present), limit, offset };
+    const list = await orderRepo.search({
+      ...(user.role === "customer" ? { customerId: user.id } : {}),
+      ...(state === undefined ? {} : { state }),
+      limit,
+      offset,
+    });
+    // Staff see who each order belongs to.
+    const owners = user.role === "customer" ? undefined : await services.users.findByIds(list.flatMap((o) => (o.customerId ? [o.customerId] : [])));
+    return {
+      orders: list.map((o) => ({ ...present(o), ...(owners ? { customerEmail: owners.get(o.customerId ?? "")?.email ?? null } : {}) })),
+      limit,
+      offset,
+    };
   });
 
-  app.get("/orders/:id", { config: { access: anyUser } }, async (req) => present(await accessibleOrder(req)));
+  app.get("/orders/:id", { config: { access: anyUser } }, async (req) => {
+    const order = await accessibleOrder(req);
+    if (currentUser(req).role === "customer") return present(order);
+    // Staff also see whose order it is.
+    const owner = order.customerId ? await services.users.findById(order.customerId) : undefined;
+    return { ...present(order), customerEmail: owner?.email ?? null };
+  });
 
   app.post("/orders/:id/items", { config: { access: anyUser } }, async (req) => {
     const key = idempotencyKey(req);
@@ -70,31 +92,11 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
     return presentQuote(quote);
   });
 
-  /**
-   * Fixes the price and reserves the stock. Order of events: price it, claim coupon uses
-   * (atomic, so the last use goes to exactly one buyer), then reserve stock. If stock fails,
-   * the coupon uses are given back.
-   */
   app.post("/orders/:id/checkout", { config: { access: anyUser } }, async (req) => {
     const key = idempotencyKey(req);
     const order = await accessibleOrder(req);
     const input = parse(checkoutBody, req.body);
-
-    // Already checked out: only a replay of the same request may return the original. Nothing is re-priced or re-claimed.
-    if (order.state !== "cart") return present(await orders.checkout(key, order.id, order.quote));
-
-    const { quote, claims } = await priceOrder(services, config.storeCurrency, order, input);
-    const customerId = order.customerId ?? "anonymous";
-    if (!(await usage.claim(order.id, customerId, claims, clock()))) {
-      throw new HttpError(409, "COUPON_UNAVAILABLE", "a coupon was just used up; check the price again");
-    }
-    try {
-      return present(await orders.checkout(key, order.id, quote));
-    } catch (error) {
-      // Give the uses back only if the order really is still a cart; a concurrent winner keeps its claims.
-      if ((await orders.get(order.id))?.state === "cart") await usage.release(order.id);
-      throw error;
-    }
+    return present(await checkoutOrder(services, config.storeCurrency, order, key, input));
   });
 
   // Use a fresh Idempotency-Key for each new payment attempt; repeating a key repeats the same outcome.

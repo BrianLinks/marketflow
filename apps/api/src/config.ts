@@ -12,6 +12,7 @@ const schema = z.object({
   STORE_CURRENCY: z.string().regex(/^[A-Z]{3}$/, "must be a 3-letter uppercase code").default("USD"),
   ADMIN_EMAIL: z.email().optional(),
   ADMIN_PASSWORD: z.string().min(12).optional(),
+  WEB_DIST: z.string().min(1).optional(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
@@ -27,6 +28,8 @@ export interface AppConfig {
   readonly storeCurrency: string;
   readonly adminEmail: string | undefined;
   readonly adminPassword: string | undefined;
+  /** Where the built dashboard lives; unset means the default location next to this app. */
+  readonly webDist: string | undefined;
   readonly logLevel: string;
   readonly rateLimitMax: number;
   readonly authRateLimitMax: number;
@@ -66,6 +69,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     storeCurrency: c.STORE_CURRENCY,
     adminEmail: c.ADMIN_EMAIL,
     adminPassword: c.ADMIN_PASSWORD,
+    webDist: c.WEB_DIST,
     logLevel: c.LOG_LEVEL,
     rateLimitMax: c.RATE_LIMIT_MAX,
     authRateLimitMax: c.AUTH_RATE_LIMIT_MAX,

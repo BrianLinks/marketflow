@@ -9,11 +9,14 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "seed": "tsx scripts/seed.ts",
+    "e2e:server": "tsx scripts/e2e-server.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "^11.2.1",
     "@marketflow/catalog": "*",
+    "@marketflow/concurrency": "*",
     "@marketflow/inventory": "*",
     "@marketflow/money": "*",
     "@marketflow/orders": "*",

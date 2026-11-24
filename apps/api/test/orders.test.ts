@@ -94,6 +94,14 @@ describe("ownership", () => {
     expect((await t.req("GET", "/orders")).status).toBe(401);
   });
 
+  it("staff see whose order it is; the customer's own view carries no email field", async () => {
+    const id = await newCart(alice.token);
+    const asStaff = (await t.req("GET", `/orders/${id}`, { token: staff.token })).body;
+    expect(asStaff.customerEmail).toMatch(/^alice\d+@example\.com$/);
+    const asOwner = (await t.req("GET", `/orders/${id}`, { token: alice.token })).body;
+    expect("customerEmail" in asOwner).toBe(false);
+  });
+
   it("staff can see any order; customers list only their own", async () => {
     const a = await newCart(alice.token);
     const b = await newCart(bob.token);
@@ -228,6 +236,30 @@ describe("idempotency", () => {
     expect([a.status, b.status]).toEqual([201, 201]);
     expect(a.body.id).not.toBe(b.body.id);
     expect(b.body.customerId).toBe(bob.id);
+  });
+});
+
+describe("stock holds", () => {
+  it("paying after the checkout hold has lapsed is refused, and nobody is charged", async () => {
+    const id = await readyToPay(alice.token);
+    t.clock.advance(20 * 60_000); // longer than the 15 minute hold
+    const r = await t.req("POST", `/orders/${id}/pay`, { token: alice.token, key: key("pay") });
+    expect(r).toMatchObject({ status: 409 });
+    expect(r.body.error.code).toBe("RESERVATION_EXPIRED");
+    expect(t.services.payments.approved).toHaveLength(0);
+    expect((await t.req("GET", `/orders/${id}`, { token: alice.token })).body.state).toBe("reserved");
+  });
+
+  it("a paid order can be shipped days later, and its stock was held the whole time", async () => {
+    const id = await readyToPay(alice.token, "TEE-RED", 3);
+    await t.req("POST", `/orders/${id}/pay`, { token: alice.token, key: key("pay") });
+    t.clock.advance(3 * 24 * 3600 * 1000);
+    expect((await t.req("GET", "/inventory/TEE-RED", { token: (await t.user("staff")).token })).body).toMatchObject({ onHand: 10, reserved: 3, available: 7 });
+    const later = await t.user("staff"); // yesterday's token has expired
+    const shipped = await t.req("POST", `/orders/${id}/fulfill`, { token: later.token, key: key("ful") });
+    expect(shipped).toMatchObject({ status: 200 });
+    expect(shipped.body.state).toBe("fulfilled");
+    expect((await t.req("GET", "/inventory/TEE-RED", { token: later.token })).body).toMatchObject({ onHand: 7, reserved: 0 });
   });
 });
 

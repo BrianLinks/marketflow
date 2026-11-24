@@ -5,10 +5,15 @@ import type { AppConfig } from "./config.js";
 import { HttpError, mapError } from "./errors.js";
 import type { Access } from "./http.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerWeb } from "./web.js";
 import { registerCatalogRoutes } from "./routes/catalog.js";
+import { registerCustomerRoutes } from "./routes/customers.js";
+import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerInventoryRoutes } from "./routes/inventory.js";
 import { registerOrderRoutes } from "./routes/orders.js";
 import { registerPricingRoutes } from "./routes/pricing.js";
+import { registerPromotionRoutes } from "./routes/promotions.js";
+import { registerPurchasingRoutes } from "./routes/purchasing.js";
 import { registerReturnRoutes } from "./routes/returns.js";
 import type { Services } from "./services.js";
 
@@ -30,6 +35,8 @@ export interface BuildOptions {
   readonly services: Services;
   /** Lets tests add routes before the app starts. */
   readonly extend?: (app: FastifyInstance) => void;
+  /** A folder holding a built single-page app to serve at the site root. */
+  readonly webRoot?: string;
 }
 
 export interface Ctx {
@@ -37,7 +44,7 @@ export interface Ctx {
   readonly services: Services;
 }
 
-export async function buildApp({ config, services, extend }: BuildOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, services, extend, webRoot }: BuildOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.logLevel === "silent" ? false : { level: config.logLevel, redact: ["req.headers.authorization"] },
     bodyLimit: 100 * 1024,
@@ -57,7 +64,7 @@ export async function buildApp({ config, services, extend }: BuildOptions): Prom
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
-    reply.header("cache-control", "no-store");
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store"); // API answers are never cached
   });
 
   // The single gate. A route with no declared policy is refused, never left open.
@@ -107,6 +114,11 @@ export async function buildApp({ config, services, extend }: BuildOptions): Prom
   registerPricingRoutes(app, ctx);
   registerOrderRoutes(app, ctx);
   registerReturnRoutes(app, ctx);
+  registerDashboardRoutes(app, ctx);
+  registerPurchasingRoutes(app, ctx);
+  registerCustomerRoutes(app, ctx);
+  registerPromotionRoutes(app, ctx);
+  if (webRoot) registerWeb(app, webRoot);
   extend?.(app);
   return app;
 }

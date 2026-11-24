@@ -4,7 +4,7 @@ import type { RefundBreakdown, ReturnRecord } from "@marketflow/refunds";
 import type { Ctx } from "../app.js";
 import { idempotencyKey, money, parse } from "../http.js";
 import { loadAccessibleOrder, present } from "../order-view.js";
-import { loadPricing, refundPolicyOf } from "../pricing.js";
+import { processReturn } from "../workflows.js";
 
 const returnBody = z.strictObject({
   items: z
@@ -53,16 +53,7 @@ export function registerReturnRoutes(app: FastifyInstance, { config, services }:
     const key = idempotencyKey(req);
     const order = await loadAccessibleOrder(orders, req);
     const { items } = parse(returnBody, req.body);
-    const { settings } = await loadPricing(services, config.storeCurrency);
-    const record = await returns.requestReturn(key, order.id, items, refundPolicyOf(settings));
-
-    // Once every unit is back, the order itself becomes "returned".
-    const details = returns.details(order.id);
-    const fresh = (await orders.get(order.id)) ?? order;
-    const latest =
-      details.returnedUnits === details.purchasedUnits && fresh.state === "fulfilled"
-        ? await orders.markReturned(`returned:${order.id}`, order.id)
-        : fresh;
+    const { record, order: latest } = await processReturn(services, config.storeCurrency, order, key, items);
     return reply.code(201).send({ return: presentReturn(record), order: present(latest) });
   });
 

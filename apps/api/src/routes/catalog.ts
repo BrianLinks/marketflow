@@ -70,6 +70,13 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
     return { products: await Promise.all(products.map(present)), limit, offset };
   });
 
+  // The same list, but including deactivated products, for the dashboard.
+  app.get("/admin/products", { config: { access: staff } }, async (req) => {
+    const { limit, offset } = parse(page, req.query);
+    const products = await catalog.listProducts(limit, offset);
+    return { products: await Promise.all(products.map(present)), limit, offset };
+  });
+
   app.get("/products/:id", { config: { access: "public" } }, async (req) => {
     const { id } = parse(idParam, req.params);
     const product = await catalog.getProduct(id);
