@@ -18,6 +18,7 @@
     "@marketflow/money": "*",
     "@marketflow/orders": "*",
     "@marketflow/pricing": "*",
+    "@marketflow/refunds": "*",
     "@marketflow/storage": "*",
     "fastify": "^5.12.7",
     "jose": "^6.2.12",

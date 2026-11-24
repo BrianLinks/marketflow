@@ -99,7 +99,23 @@ console.log(`state: ${shipped.state} (${shipped.history.map((h) => h.to).join(" 
 const level = await call("GET", `/inventory/${shirt}`, { token: admin });
 console.log(`${shirt} stock: ${level.onHand} on hand, ${level.reserved} reserved (started with 20, sold 3)`);
 
-step("8. Try the same coupon again: it is limited to one use per customer");
+step("8. The customer returns one shirt; staff process the return");
+const returned = await call("POST", `/orders/${order.id}/returns`, { token: admin, key: keyFor("return"), body: { items: [{ sku: shirt, qty: 1, condition: "resellable" }] } });
+const refund = returned.return;
+console.log(`refund ${price(refund.netRefund)} (goods ${price(refund.goodsTotal)} + tax ${price(refund.taxTotal)}); shipping is kept until the last item comes back`);
+const after = await call("GET", `/inventory/${shirt}`, { token: admin });
+console.log(`${shirt} stock: ${after.onHand} on hand (the returned shirt is back on the shelf)`);
+
+step("9. Check the books: what was charged, refunded and kept, and whether everything reconciles");
+const mine = await call("GET", `/orders/${order.id}/refunds`, { token: customer });
+console.log(`customer's view: charged ${price(mine.captured)}, refunded ${price(mine.refunded)}, shop kept ${price(mine.kept)}`);
+const books = await call("GET", "/admin/reconciliation", { token: admin });
+const mineInBooks = books.orders.find((o) => o.orderId === order.id);
+console.log(`books balanced: ${books.balanced} (debits ${books.totalDebits} = credits ${books.totalCredits}); provider records matched: ${books.matched}`);
+console.log(`this order in the books: captured ${(mineInBooks.captured / 100).toFixed(2)}, refunded ${(mineInBooks.refunded / 100).toFixed(2)}, kept ${(mineInBooks.kept / 100).toFixed(2)}`);
+if (!books.balanced) { console.error("PROBLEMS:", books.problems); process.exit(1); }
+
+step("10. Try the same coupon again: it is limited to one use per customer");
 const second = await call("POST", "/orders", { token: customer, key: keyFor("cart") });
 await call("POST", `/orders/${second.id}/items`, { token: customer, key: keyFor("add"), body: { sku: shirt, qty: 1 } });
 const again = await call("POST", `/orders/${second.id}/quote`, { token: customer, body: choices });

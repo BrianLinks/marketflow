@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PaymentPort, PaymentRequest, PaymentResult } from "@marketflow/orders";
+import type { SettlementPort } from "@marketflow/refunds";
 
 export class PaymentTimeoutError extends Error {
   constructor() {
@@ -23,6 +24,9 @@ export class SimulatedPayments implements PaymentPort {
   readonly approved: PaymentRequest[] = [];
   private readonly settled = new Map<string, PaymentResult>();
   private readonly attempts = new Map<string, number>();
+
+  /** `settlements` is the provider's settlement report; every approved charge is written to it. */
+  constructor(private readonly opts: { settlements?: SettlementPort; clock?: () => Date } = {}) {}
 
   async charge(req: PaymentRequest): Promise<PaymentResult> {
     const prior = this.settled.get(req.key);
@@ -52,7 +56,10 @@ export class SimulatedPayments implements PaymentPort {
         result = { status: "declined", reason: "unknown payment method" };
     }
     this.settled.set(req.key, result);
-    if (result.status === "approved") this.approved.push(req);
+    if (result.status === "approved") {
+      this.approved.push(req);
+      this.opts.settlements?.append({ ref: `sale:${req.orderId}`, amount: req.amount.amount, currency: req.amount.currency, at: (this.opts.clock ?? (() => new Date()))() });
+    }
     return result;
   }
 }

@@ -57,6 +57,14 @@ export const settingsSchema = z.strictObject({
     )
     .max(20),
   promotions: z.array(promotion).max(500),
+  /** How returns are handled. Optional: without it, 30 days, no restocking fee, shipping refunded with the last unit. */
+  returns: z
+    .strictObject({
+      windowDays: z.number().int().min(0).max(365),
+      restockingFeeBps: z.number().int().min(0).max(10000),
+      refundShippingOnFullReturn: z.boolean(),
+    })
+    .optional(),
 });
 export type PricingSettings = z.infer<typeof settingsSchema>;
 
@@ -104,6 +112,12 @@ export function toPricingConfig(s: PricingSettings, currency: string): PricingCo
       }),
     ),
   };
+}
+
+/** The saved return policy, as the refund service's overrides. */
+export function refundPolicyOf(settings: PricingSettings): { returnWindowDays?: number; restockingFeeBps?: number; refundShippingOnFullReturn?: boolean } {
+  const r = settings.returns;
+  return r ? { returnWindowDays: r.windowDays, restockingFeeBps: r.restockingFeeBps, refundShippingOnFullReturn: r.refundShippingOnFullReturn } : {};
 }
 
 export interface PricingBundle {

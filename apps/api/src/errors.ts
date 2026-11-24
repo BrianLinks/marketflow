@@ -2,6 +2,7 @@ import { CatalogError } from "@marketflow/catalog";
 import { InventoryError } from "@marketflow/inventory";
 import { MoneyError } from "@marketflow/money";
 import { PricingError } from "@marketflow/pricing";
+import { RefundError } from "@marketflow/refunds";
 import { OrderError } from "@marketflow/orders";
 import { StorageError } from "@marketflow/storage";
 import { PaymentTimeoutError } from "./payments.js";
@@ -35,6 +36,18 @@ const ORDER_STATUS: Record<string, number> = {
   IDEMPOTENCY_CONFLICT: 409,
 };
 
+const REFUND_STATUS: Record<string, number> = {
+  INVALID_INPUT: 400,
+  NOT_FOUND: 404,
+  ALREADY_EXISTS: 409,
+  NOT_FULFILLED: 409,
+  ALREADY_FULFILLED: 409,
+  WINDOW_CLOSED: 409,
+  OVER_RETURN: 409,
+  ALREADY_REFUNDED: 409,
+  IDEMPOTENCY_CONFLICT: 409,
+};
+
 const INVENTORY_STATUS: Record<string, number> = {
   INVALID_QUANTITY: 400,
   INSUFFICIENT_STOCK: 409,
@@ -52,6 +65,11 @@ export function mapError(error: unknown): MappedError {
   }
   if (error instanceof OrderError) {
     return { status: ORDER_STATUS[error.code] ?? 400, code: error.code, message: error.message };
+  }
+  if (error instanceof RefundError) {
+    // An unbalanced posting is a bug on our side, not something the caller can fix.
+    if (error.code === "UNBALANCED_POSTING") return { status: 500, code: "INTERNAL_ERROR", message: "something went wrong on our side" };
+    return { status: REFUND_STATUS[error.code] ?? 400, code: error.code, message: error.message };
   }
   if (error instanceof InventoryError) {
     return { status: INVENTORY_STATUS[error.code] ?? 400, code: error.code, message: error.message };

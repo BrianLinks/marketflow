@@ -7,11 +7,11 @@ import { type Order, type OrderQuote, subtotal } from "@marketflow/orders";
 import type { Ctx } from "../app.js";
 import { HttpError } from "../errors.js";
 import { currentUser, idempotencyKey, money, parse } from "../http.js";
+import { loadAccessibleOrder, present, presentQuote } from "../order-view.js";
 import { checkoutBody, priceOrder } from "../pricing.js";
 
 const orderId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-// Routes with extra path parameters (like :sku) share this, so it only looks at `id`.
-const idParam = z.object({ id: orderId });
+
 const itemParam = z.object({ id: orderId, sku: z.string().regex(/^[A-Za-z0-9-]{2,32}$/) });
 // The client chooses what and how many. Prices never come from the client.
 const addItemBody = z.strictObject({ sku: z.string().regex(/^[A-Za-z0-9-]{2,32}$/), qty: z.number().int().min(1).max(1000) });
@@ -20,54 +20,10 @@ const page = z.strictObject({ limit: z.coerce.number().int().min(1).max(100).def
 const anyUser = ["customer", "staff", "admin"] as const;
 const staff = ["staff", "admin"] as const;
 
-function presentQuote(q: OrderQuote) {
-  return {
-    inputs: q.inputs,
-    taxInclusive: q.taxInclusive,
-    subtotal: money(q.subtotal),
-    discountTotal: money(q.discountTotal),
-    shipping: money(q.shipping),
-    taxTotal: money(q.taxTotal),
-    total: money(q.total),
-    lines: q.lines.map((l) => ({ sku: l.sku, qty: l.qty, gross: money(l.gross), discount: money(l.discount), net: money(l.net), tax: money(l.tax) })),
-    appliedPromotions: q.appliedPromotions.map((p) => ({ id: p.id, name: p.name, discount: money(p.discount) })),
-    rejectedCodes: q.rejectedCodes,
-  };
-}
-
-function present(order: Order) {
-  return {
-    id: order.id,
-    state: order.state,
-    currency: order.currency,
-    customerId: order.customerId,
-    version: order.version,
-    lines: order.lines.map((l) => ({ sku: l.sku, qty: l.qty, unitPrice: money(l.unitPrice), lineTotal: money(multiplyRatio(l.unitPrice, l.qty, 1)) })),
-    subtotal: money(subtotal(order)),
-    quote: order.quote ? presentQuote(order.quote) : null,
-    payable: money(order.quote ? order.quote.total : subtotal(order)),
-    paidAmount: order.paidAmount ? money(order.paidAmount) : null,
-    refundDue: order.refundDue ? money(order.refundDue) : null,
-    history: order.history.map((h) => ({ from: h.from, to: h.to, at: h.at.toISOString() })),
-  };
-}
-
 export function registerOrderRoutes(app: FastifyInstance, { config, services }: Ctx): void {
   const { orders, orderRepo, catalog, usage, clock } = services;
 
-  /**
-   * Loads an order the caller is allowed to touch. A customer asking for someone else's order
-   * gets the same "not found" as for an order that does not exist, so ids cannot be probed.
-   */
-  async function accessibleOrder(req: FastifyRequest): Promise<Order> {
-    const { id } = parse(idParam, req.params);
-    const user = currentUser(req);
-    const order = await orders.get(id);
-    if (!order || (user.role === "customer" && order.customerId !== user.id)) {
-      throw new HttpError(404, "NOT_FOUND", "order not found");
-    }
-    return order;
-  }
+  const accessibleOrder = (req: FastifyRequest) => loadAccessibleOrder(orders, req);
 
   app.post("/orders", { config: { access: anyUser } }, async (req, reply) => {
     const key = idempotencyKey(req);
