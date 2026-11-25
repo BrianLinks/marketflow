@@ -203,6 +203,19 @@ describe("changing", () => {
     expect((await list()).filter((p) => p.code === "FLASH20")).toHaveLength(1);
   });
 
+  it("editing a paused promotion in the form leaves it paused", async () => {
+    const made = (await post("/admin/promotions", FLASH)).body;
+    await post(`/admin/promotions/${made.id}/pause`);
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Flash 20%" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Flash 20%" });
+    field(dialog, "Name", "Flash, corrected");
+    submit(dialog, "Save changes");
+    await toast("Saved Flash, corrected");
+    expect((await list()).find((p) => p.id === made.id)).toMatchObject({ name: "Flash, corrected", enabled: false, status: "paused" });
+    await waitFor(() => expect(within(row("Flash, corrected")).getByText("Paused")).toBeInTheDocument());
+  });
+
   it("pauses and resumes, and the server agrees each time", async () => {
     const made = (await post("/admin/promotions", FLASH)).body;
     await open();

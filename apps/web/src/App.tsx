@@ -3,8 +3,10 @@ import { AuthProvider, useAuth } from "./auth/AuthContext.js";
 import type { User } from "./api/types.js";
 import { ActionsProvider, useActions } from "./components/Actions.js";
 import { Icon, type IconName } from "./components/Icon.js";
+import { NotificationBell } from "./components/NotificationBell.js";
 import { relativeTime } from "./lib/format.js";
 import { useRoute } from "./lib/router.js";
+import { Activity } from "./pages/Activity.js";
 import { Customers } from "./pages/Customers.js";
 import { Inventory } from "./pages/Inventory.js";
 import { Login } from "./pages/Login.js";
@@ -13,13 +15,14 @@ import { Overview } from "./pages/Overview.js";
 import { Products } from "./pages/Products.js";
 import { Promotions } from "./pages/Promotions.js";
 
-const NAV: Array<{ href: string; label: string; icon: IconName; match: (r: string) => boolean }> = [
+const NAV: Array<{ href: string; label: string; icon: IconName; match: (r: string) => boolean; adminOnly?: boolean }> = [
   { href: "#/", label: "Dashboard", icon: "dashboard", match: (r) => r === "/" },
   { href: "#/orders", label: "Orders", icon: "orders", match: (r) => r.startsWith("/orders") },
   { href: "#/products", label: "Products", icon: "products", match: (r) => r.startsWith("/products") },
   { href: "#/customers", label: "Customers", icon: "users", match: (r) => r.startsWith("/customers") },
   { href: "#/promotions", label: "Promotions", icon: "percent", match: (r) => r.startsWith("/promotions") },
   { href: "#/inventory", label: "Inventory", icon: "inventory", match: (r) => r.startsWith("/inventory") },
+  { href: "#/activity", label: "Activity", icon: "history", match: (r) => r.startsWith("/activity"), adminOnly: true },
 ];
 
 function titleFor(route: string): string {
@@ -32,6 +35,7 @@ function Page({ route }: { route: string }): ReactNode {
   if (route.startsWith("/orders")) return <Orders openId={route.split("/")[2]} />;
   if (route.startsWith("/customers")) return <Customers openId={route.split("/")[2]} />;
   if (route.startsWith("/promotions")) return <Promotions />;
+  if (route.startsWith("/activity")) return <Activity />;
   if (route.startsWith("/products")) return <Products creating={route === "/products/new"} />;
   if (route.startsWith("/inventory")) return <Inventory />;
   return (
@@ -67,7 +71,7 @@ function Shell({ user }: { user: User }) {
         <a className="brand" href="#/"><span className="logo">M</span><span>MarketFlow</span></a>
         <nav aria-label="Main">
           <ul>
-            {NAV.map((n) => (
+            {NAV.filter((n) => !n.adminOnly || user.role === "admin").map((n) => (
               <li key={n.href}>
                 <a href={n.href} className={n.match(route) ? "nav active" : "nav"} aria-current={n.match(route) ? "page" : undefined}>
                   <Icon name={n.icon} /> {n.label}
@@ -86,6 +90,7 @@ function Shell({ user }: { user: User }) {
           <h1>{titleFor(route)}</h1>
           <LastUpdated />
           <div className="spacer" />
+          <NotificationBell />
           <a className="btn btn-primary" href="#/products/new"><Icon name="plus" size={16} /> New product</a>
         </header>
         <main id="content">

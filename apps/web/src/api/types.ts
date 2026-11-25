@@ -198,3 +198,36 @@ export interface PromotionView extends PromotionBody {
   orders: number;
   discountGiven: Money;
 }
+
+export type NotificationLevel = "critical" | "warning" | "info";
+export interface NotificationItem {
+  key: string;
+  type: "stock" | "shipping" | "purchasing" | "promotion" | "books";
+  level: NotificationLevel;
+  title: string;
+  detail: string;
+  href: string;
+}
+export interface NotificationList {
+  items: NotificationItem[];
+  dismissed: number;
+  counts: Record<NotificationLevel, number>;
+  generatedAt: string;
+}
+
+export interface AuditEntryView {
+  seq: number;
+  at: string;
+  actor: { id: string; email: string; role: string };
+  action: string;
+  subject: { type: string; id: string };
+  summary: string;
+  details: Record<string, unknown>;
+}
+export interface AuditList {
+  entries: AuditEntryView[];
+  total: number;
+  limit: number;
+  offset: number;
+  actions: string[];
+}
