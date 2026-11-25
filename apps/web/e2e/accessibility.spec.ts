@@ -23,7 +23,7 @@ test("the sign-in page has no serious accessibility problems", async ({ page }) 
 
 for (const [name, route, heading] of [
   ["Overview", "/", "Store Overview"], ["Orders", "/#/orders", "Orders"], ["Products", "/#/products", "Products"],
-  ["Customers", "/#/customers", "Customers"], ["Promotions", "/#/promotions", "Promotions"], ["Inventory", "/#/inventory", "Inventory"],
+  ["Customers", "/#/customers", "Customers"], ["Promotions", "/#/promotions", "Promotions"], ["Inventory", "/#/inventory", "Inventory"], ["Activity", "/#/activity", "Activity"],
 ] as const) {
   test(`${name} has no serious accessibility problems`, async ({ page }) => {
     await signIn(page, ADMIN, route);
@@ -54,4 +54,12 @@ test("the dialogs have no serious accessibility problems", async ({ page, reques
   await page.goto("/#/products/new");
   await expect(page.getByRole("dialog", { name: "New product" })).toBeVisible();
   await scan(page, "the new product form");
+});
+
+test("the notification panel has no serious accessibility problems", async ({ page }) => {
+  await signIn(page, ADMIN);
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(page.getByRole("dialog", { name: "Notifications" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Notifications" }).getByRole("listitem").first()).toBeVisible();
+  await scan(page, "the notification panel");
 });

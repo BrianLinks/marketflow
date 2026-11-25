@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { ADMIN, signIn } from "./support";
 
 const SCREENS = { phone: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 } };
-const PAGES = [["Overview", "/"], ["Orders", "/#/orders"], ["Products", "/#/products"], ["Customers", "/#/customers"], ["Promotions", "/#/promotions"], ["Inventory", "/#/inventory"]] as const;
+const PAGES = [["Overview", "/"], ["Orders", "/#/orders"], ["Products", "/#/products"], ["Customers", "/#/customers"], ["Promotions", "/#/promotions"], ["Inventory", "/#/inventory"], ["Activity", "/#/activity"]] as const;
 
 for (const [device, size] of Object.entries(SCREENS)) {
   test.describe(`on a ${device}`, () => {
@@ -20,10 +20,11 @@ for (const [device, size] of Object.entries(SCREENS)) {
 
     test("the menu, the refresh button and the main action are all reachable", async ({ page }) => {
       await signIn(page, ADMIN);
-      for (const link of ["Dashboard", "Orders", "Products", "Customers", "Promotions", "Inventory"]) {
+      for (const link of ["Dashboard", "Orders", "Products", "Customers", "Promotions", "Inventory", "Activity"]) {
         await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: link })).toBeVisible();
       }
-      await expect(page.getByRole("button", { name: "Refresh all figures" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Refresh all figures/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible();
       await expect(page.getByRole("link", { name: /New product/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /Log out/ })).toBeVisible();
     });

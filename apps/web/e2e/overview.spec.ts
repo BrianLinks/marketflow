@@ -26,7 +26,11 @@ test("the sales chart shows this month, steps back a month, and shows a day's sa
   await chart.getByRole("button", { name: "Previous month" }).click();
   await expect(chart.getByText(monthLabel(-1), { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: new RegExp(`Net sales by day, ${monthLabel(-1)}`) })).toBeVisible();
-  await chart.locator("svg.chart rect.bar").nth(3).hover(); // a bar, not an axis line
+  // Point at a day that has sales. Which days those are depends on today's date, so look for one rather than assuming.
+  const bars = chart.locator("svg.chart rect.bar");
+  const withSales = await bars.evaluateAll((els) => els.findIndex((e) => Number(e.getAttribute("height")) > 2));
+  expect(withSales, "last month has at least one day with sales").toBeGreaterThanOrEqual(0);
+  await bars.nth(withSales).hover();
   await expect(chart.getByRole("status")).toContainText(/\$[\d,.]+/);
 });
 
