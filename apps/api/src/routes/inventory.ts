@@ -21,7 +21,7 @@ export function registerInventoryRoutes(app: FastifyInstance, { services }: Ctx)
     return { sku, ...(await inventory.level(sku)) };
   });
 
-  app.post("/inventory/:sku/receive", { config: { access: staff } }, async (req, reply) => {
+  app.post("/inventory/:sku/receive", { config: { access: staff, audit: { action: "stock.receive", subjectType: "variant", statuses: [201], subjectId: (_r, p) => p.sku, summary: (r, p) => `Added ${(r.body as { qty: number }).qty} × ${p.sku} to stock`, details: (r) => { const b = r.body as { qty: number; ref?: string }; return { qty: b.qty, ref: b.ref }; } } } }, async (req, reply) => {
     const { sku } = parse(skuParam, req.params);
     const body = parse(receiveBody, req.body);
     await mustKnow(sku);

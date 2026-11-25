@@ -1,3 +1,4 @@
+import { minor } from "../audit.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { assertAcyclic, changePrice, createCategory, createProduct, createVariant, priceAt, type Product } from "@marketflow/catalog";
@@ -54,7 +55,7 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
 
   app.get("/categories", { config: { access: "public" } }, async () => ({ categories: await catalog.listCategories() }));
 
-  app.post("/categories", { config: { access: staff } }, async (req, reply) => {
+  app.post("/categories", { config: { access: staff, audit: { action: "category.create", subjectType: "category", statuses: [201], subjectId: (_r, p) => p.id, summary: (_r, p) => `Created category ${p.name}` } } }, async (req, reply) => {
     const body = parse(categoryBody, req.body);
     if (body.parentId && !(await catalog.getCategory(body.parentId))) throw new HttpError(404, "NOT_FOUND", "parent category not found");
     const category = createCategory(`cat_${crypto.randomUUID()}`, body.name, body.parentId ?? null);
@@ -84,7 +85,7 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
     return present(product);
   });
 
-  app.post("/products", { config: { access: staff } }, async (req, reply) => {
+  app.post("/products", { config: { access: staff, audit: { action: "product.create", subjectType: "product", statuses: [201], subjectId: (_r, p) => p.id, summary: (_r, p) => `Added product ${p.name}`, details: (_r, p) => ({ skus: (p.variants ?? []).map((v: { sku: string }) => v.sku) }) } } }, async (req, reply) => {
     const body = parse(productBody, req.body);
     if (!(await catalog.getCategory(body.categoryId))) throw new HttpError(404, "NOT_FOUND", "category not found");
     const skus = body.variants.map((v) => v.sku);
@@ -106,7 +107,7 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
     return reply.code(201).send(await present(product));
   });
 
-  app.patch("/products/:id", { config: { access: staff } }, async (req) => {
+  app.patch("/products/:id", { config: { access: staff, audit: { action: "product.update", subjectType: "product", subjectId: (_r, p) => p.id, summary: (_r, p) => `${p.active ? "Showed" : "Hid"} product ${p.name}`, details: (_r, p) => ({ active: p.active }) } } }, async (req) => {
     const { id } = parse(idParam, req.params);
     const { active } = parse(activeBody, req.body);
     const product = await catalog.getProduct(id);
@@ -116,12 +117,15 @@ export function registerCatalogRoutes(app: FastifyInstance, { config, services }
     return present(updated);
   });
 
-  app.patch("/variants/:sku/price", { config: { access: staff } }, async (req) => {
+  app.patch("/variants/:sku/price", { config: { access: staff, audit: { action: "price.change", subjectType: "variant", subjectId: (_r, p) => p.sku, summary: (_r, p) => `Changed the price of ${p.sku}` } } }, async (req) => {
     const { sku } = parse(skuParam, req.params);
     const body = parse(priceBody, req.body);
     const variant = await catalog.getVariant(sku);
     if (!variant) throw new HttpError(404, "NOT_FOUND", "SKU not found");
     const at = body.effectiveFrom ? new Date(body.effectiveFrom) : clock();
+    const before = priceAt(variant, clock());
+    req.audit.summary = `Changed the price of ${sku} from ${before ? minor(before.amount, before.currency) : "no price"} to ${minor(body.priceMinor, config.storeCurrency)}`;
+    req.audit.details = { sku, from: before ? before.amount : null, to: body.priceMinor, currency: config.storeCurrency, effectiveFrom: at.toISOString() };
     const updated = changePrice(variant, makeMoney(body.priceMinor, config.storeCurrency), at);
     await catalog.saveVariant(updated);
     const now = priceAt(updated, clock());

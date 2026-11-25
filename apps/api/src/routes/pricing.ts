@@ -13,7 +13,7 @@ export function registerPricingRoutes(app: FastifyInstance, { config, services }
   app.get("/admin/pricing", { config: { access: ["staff", "admin"] } }, async () => (await loadPricing(services, config.storeCurrency)).settings);
 
   // The whole document is validated (shape first, then the pricing engine's own rules) before anything is saved.
-  app.put("/admin/pricing", { config: { access: ["admin"] } }, async (req) => {
+  app.put("/admin/pricing", { config: { access: ["admin"], audit: { action: "pricing.update", subjectType: "pricing", subjectId: () => "settings", summary: () => "Updated the pricing rules", details: (_r, p) => ({ promotions: (p.promotions ?? []).length, taxRules: (p.taxRules ?? []).length, shippingMethods: (p.shippingMethods ?? []).length }) } } }, async (req) => {
     const settings = parse(settingsSchema, req.body);
     buildPricing(settings, config.storeCurrency);
     await services.settings.save(settings, services.clock());

@@ -31,12 +31,12 @@ export function registerAuthRoutes(app: FastifyInstance, { config, services }: C
   }
 
   // Public sign-up always creates a customer. Staff and admins are created by an admin.
-  app.post("/auth/register", { config: { access: "public", rateLimit: limited } }, async (req, reply) => {
+  app.post("/auth/register", { config: { access: "public", rateLimit: limited, noAudit: "people registering themselves" } }, async (req, reply) => {
     const body = parse(registerBody, req.body);
     return reply.code(201).send(await createUser(body.email, body.password, "customer"));
   });
 
-  app.post("/auth/login", { config: { access: "public", rateLimit: limited } }, async (req) => {
+  app.post("/auth/login", { config: { access: "public", rateLimit: limited, noAudit: "people signing in; failed attempts are throttled instead" } }, async (req) => {
     const body = parse(loginBody, req.body);
     const user = await users.findByEmail(body.email.trim().toLowerCase());
     // The same answer, and similar timing, whether the email exists or the password is wrong.
@@ -57,7 +57,7 @@ export function registerAuthRoutes(app: FastifyInstance, { config, services }: C
 
   app.get("/auth/me", { config: { access: "authenticated" } }, async (req) => currentUser(req));
 
-  app.post("/admin/users", { config: { access: ["admin"] } }, async (req, reply) => {
+  app.post("/admin/users", { config: { access: ["admin"], audit: { action: "user.create", subjectType: "user", statuses: [201], subjectId: (_r, p) => p.id, summary: (_r, p) => `Created ${p.role} account ${p.email}`, details: (_r, p) => ({ role: p.role }) } } }, async (req, reply) => {
     const body = parse(adminBody, req.body);
     return reply.code(201).send(await createUser(body.email, body.password, body.role));
   });

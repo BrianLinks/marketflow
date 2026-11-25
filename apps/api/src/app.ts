@@ -3,7 +3,9 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { verifyToken } from "./auth/tokens.js";
 import type { AppConfig } from "./config.js";
 import { HttpError, mapError } from "./errors.js";
+import { registerAudit } from "./audit.js";
 import type { Access } from "./http.js";
+import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerWeb } from "./web.js";
 import { registerCatalogRoutes } from "./routes/catalog.js";
@@ -11,6 +13,7 @@ import { registerCustomerRoutes } from "./routes/customers.js";
 import { registerDashboardRoutes } from "./routes/dashboard.js";
 import { registerInventoryRoutes } from "./routes/inventory.js";
 import { registerOrderRoutes } from "./routes/orders.js";
+import { registerNotificationRoutes } from "./routes/notifications.js";
 import { registerPricingRoutes } from "./routes/pricing.js";
 import { registerPromotionRoutes } from "./routes/promotions.js";
 import { registerPurchasingRoutes } from "./routes/purchasing.js";
@@ -21,6 +24,10 @@ export interface RouteInfo {
   readonly method: string;
   readonly url: string;
   readonly access: Access | undefined;
+  /** Declared audit action, if the route records its changes in the audit trail. */
+  readonly audit: string | undefined;
+  /** The stated reason a state-changing route is not audited. */
+  readonly noAudit: string | undefined;
 }
 
 declare module "fastify" {
@@ -37,6 +44,8 @@ export interface BuildOptions {
   readonly extend?: (app: FastifyInstance) => void;
   /** A folder holding a built single-page app to serve at the site root. */
   readonly webRoot?: string;
+  /** Where request logs go. Tests use this to read them back; normally logs go to the console. */
+  readonly logStream?: { write(line: string): unknown };
 }
 
 export interface Ctx {
@@ -44,9 +53,9 @@ export interface Ctx {
   readonly services: Services;
 }
 
-export async function buildApp({ config, services, extend, webRoot }: BuildOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, services, extend, webRoot, logStream }: BuildOptions): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: config.logLevel === "silent" ? false : { level: config.logLevel, redact: ["req.headers.authorization"] },
+    logger: config.logLevel === "silent" ? false : { level: config.logLevel, redact: ["req.headers.authorization"], ...(logStream ? { stream: logStream } : {}) },
     bodyLimit: 100 * 1024,
   });
 
@@ -55,12 +64,13 @@ export async function buildApp({ config, services, extend, webRoot }: BuildOptio
   app.addHook("onRoute", (route) => {
     for (const method of [route.method].flat()) {
       if (method === "HEAD" || method === "OPTIONS") continue;
-      routes.push({ method, url: route.url, access: route.config?.access });
+      routes.push({ method, url: route.url, access: route.config?.access, audit: route.config?.audit?.action, noAudit: route.config?.noAudit });
     }
   });
 
   await app.register(rateLimit, { max: config.rateLimitMax, timeWindow: "1 minute" });
   app.decorateRequest("user", null);
+  registerAudit(app, services);
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
@@ -118,6 +128,8 @@ export async function buildApp({ config, services, extend, webRoot }: BuildOptio
   registerPurchasingRoutes(app, ctx);
   registerCustomerRoutes(app, ctx);
   registerPromotionRoutes(app, ctx);
+  registerAuditRoutes(app, ctx);
+  registerNotificationRoutes(app, ctx);
   if (webRoot) registerWeb(app, webRoot);
   extend?.(app);
   return app;

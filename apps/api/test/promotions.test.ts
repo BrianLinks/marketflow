@@ -134,6 +134,17 @@ describe("editing, pausing and deleting", () => {
     expect((await find(p.id)).name).toBe("Flash 25%"); // the refused edit changed nothing
   });
 
+  it("editing a paused promotion keeps it paused (fixing a typo must not put it live)", async () => {
+    const p = (await create()).body;
+    await t.req("POST", `/admin/promotions/${p.id}/pause`, { token: admin.token });
+    const edited = await t.req("PUT", `/admin/promotions/${p.id}`, { token: admin.token, body: { ...FLASH, name: "Flash, corrected" } }); // the form never sends the on/off flag
+    expect(edited.body).toMatchObject({ name: "Flash, corrected", enabled: false, status: "paused" });
+    expect((await quote(await cart(), ["FLASH20"])).body.rejectedCodes).toHaveLength(1); // customers still cannot use it
+    // and an edit that does say so is obeyed
+    expect((await t.req("PUT", `/admin/promotions/${p.id}`, { token: admin.token, body: { ...FLASH, enabled: true } })).body).toMatchObject({ enabled: true, status: "live" });
+    expect((await t.req("PUT", `/admin/promotions/${p.id}`, { token: admin.token, body: { ...FLASH, enabled: false } })).body).toMatchObject({ enabled: false });
+  });
+
   it("pausing hides it from checkout; resuming brings it back; repeating either is harmless", async () => {
     const p = (await create()).body;
     const id = await cart();

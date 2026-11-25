@@ -52,7 +52,7 @@ export function registerPurchasingRoutes(app: FastifyInstance, { services }: Ctx
   }
 
   // Stock on its way in. Creating one is safe to repeat with the same Idempotency-Key.
-  app.post("/admin/purchase-orders", { config: { access: staff } }, async (req, reply) => {
+  app.post("/admin/purchase-orders", { config: { access: staff, audit: { action: "purchase.create", subjectType: "purchase_order", statuses: [201], subjectId: (_r, p) => p.id, summary: (_r, p) => `Ordered ${p.qty} × ${p.sku}`, details: (_r, p) => ({ sku: p.sku, qty: p.qty }) } } }, async (req, reply) => {
     const key = idempotencyKey(req);
     const body = parse(poBody, req.body);
     await mustKnow(body.sku);
@@ -75,27 +75,29 @@ export function registerPurchasingRoutes(app: FastifyInstance, { services }: Ctx
   });
 
   // Goods arrived: the stock is added once, however many times this is repeated or raced.
-  app.post("/admin/purchase-orders/:id/receive", { config: { access: staff } }, async (req) => {
+  app.post("/admin/purchase-orders/:id/receive", { config: { access: staff, audit: { action: "purchase.receive", subjectType: "purchase_order", subjectId: (_r, p) => p.id, summary: (_r, p) => `Received ${p.qty} × ${p.sku}`, details: (_r, p) => ({ sku: p.sku, qty: p.qty }) } } }, async (req) => {
     const { id } = parse(idParam, req.params);
     const po = await ops.getPurchaseOrder(id);
     if (!po) throw new HttpError(404, "NOT_FOUND", "purchase order not found");
     if (po.status === "cancelled") throw new HttpError(409, "INVALID_STATE", "that purchase order was cancelled");
+    if (po.status === "received") req.audit.skip = true; // repeating it adds nothing and records nothing
     await inventory.receiveOnce(po.sku, po.qty, `po:${po.id}`); // idempotent by reference, so a retry cannot add it twice
     await ops.markReceived(po.id, clock());
     return presentPo((await ops.getPurchaseOrder(id)) ?? po);
   });
 
-  app.post("/admin/purchase-orders/:id/cancel", { config: { access: staff } }, async (req) => {
+  app.post("/admin/purchase-orders/:id/cancel", { config: { access: staff, audit: { action: "purchase.cancel", subjectType: "purchase_order", subjectId: (_r, p) => p.id, summary: (_r, p) => `Cancelled the order of ${p.qty} × ${p.sku}`, details: (_r, p) => ({ sku: p.sku, qty: p.qty }) } } }, async (req) => {
     const { id } = parse(idParam, req.params);
     const po = await ops.getPurchaseOrder(id);
     if (!po) throw new HttpError(404, "NOT_FOUND", "purchase order not found");
     if (po.status === "received") throw new HttpError(409, "INVALID_STATE", "that purchase order was already received");
+    if (po.status === "cancelled") req.audit.skip = true;
     await ops.cancelPurchaseOrder(po.id);
     return presentPo((await ops.getPurchaseOrder(id)) ?? po);
   });
 
   // "Contact supplier": drafts a restock request from the live stock figures and keeps it in the local outbox. Nothing is emailed.
-  app.post("/admin/supplier-messages", { config: { access: staff } }, async (req, reply) => {
+  app.post("/admin/supplier-messages", { config: { access: staff, audit: { action: "supplier.message", subjectType: "outbox_message", statuses: [201], subjectId: (_r, p) => p.id, summary: (_r, p) => `Drafted a message to ${p.recipient}: ${p.subject}` } } }, async (req, reply) => {
     const key = idempotencyKey(req);
     const body = parse(messageBody, req.body);
     await mustKnow(body.sku);

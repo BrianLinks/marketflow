@@ -1,3 +1,4 @@
+import { minor } from "../audit.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { RefundBreakdown, ReturnRecord } from "@marketflow/refunds";
@@ -49,7 +50,7 @@ export function registerReturnRoutes(app: FastifyInstance, { config, services }:
    * Staff process a return once the goods are in hand. The refund, the books, the provider record and
    * the restock all follow from this one request, and repeating it with the same key changes nothing.
    */
-  app.post("/orders/:id/returns", { config: { access: staff } }, async (req, reply) => {
+  app.post("/orders/:id/returns", { config: { access: staff, audit: { action: "order.return", subjectType: "order", statuses: [201], subjectId: (_r, p) => p.order.id, summary: (_r, p) => `Processed a return on order ${String(p.order.id).slice(-8)}: refunded ${minor(p.return.netRefund.amount, p.return.netRefund.currency)}`, details: (r, p) => ({ items: (r.body as { items?: unknown }).items, refund: p.return.netRefund }) } } }, async (req, reply) => {
     const key = idempotencyKey(req);
     const order = await loadAccessibleOrder(orders, req);
     const { items } = parse(returnBody, req.body);

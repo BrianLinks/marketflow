@@ -30,7 +30,7 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
 
   const accessibleOrder = (req: FastifyRequest) => loadAccessibleOrder(orders, req);
 
-  app.post("/orders", { config: { access: anyUser } }, async (req, reply) => {
+  app.post("/orders", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req, reply) => {
     const key = idempotencyKey(req);
     // Derived from the key, so a retry lands on the same order and clients cannot choose ids.
     const orderId = `ord_${createHash("sha256").update(key).digest("hex").slice(0, 24)}`;
@@ -64,7 +64,7 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
     return { ...present(order), customerEmail: owner?.email ?? null };
   });
 
-  app.post("/orders/:id/items", { config: { access: anyUser } }, async (req) => {
+  app.post("/orders/:id/items", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req) => {
     const key = idempotencyKey(req);
     const order = await accessibleOrder(req);
     const body = parse(addItemBody, req.body);
@@ -76,7 +76,7 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
     return present(await orders.addItem(key, order.id, body.sku, body.qty, price));
   });
 
-  app.delete("/orders/:id/items/:sku", { config: { access: anyUser } }, async (req) => {
+  app.delete("/orders/:id/items/:sku", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req) => {
     const key = idempotencyKey(req);
     const { sku } = parse(itemParam, req.params);
     const order = await accessibleOrder(req);
@@ -84,7 +84,7 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
   });
 
   // A price preview. Reserves nothing and claims no coupon use.
-  app.post("/orders/:id/quote", { config: { access: anyUser } }, async (req) => {
+  app.post("/orders/:id/quote", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req) => {
     const order = await accessibleOrder(req);
     const input = parse(checkoutBody, req.body);
     if (order.state !== "cart") throw new HttpError(409, "NOT_EDITABLE", `order is ${order.state}; see its quote on the order itself`);
@@ -92,7 +92,7 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
     return presentQuote(quote);
   });
 
-  app.post("/orders/:id/checkout", { config: { access: anyUser } }, async (req) => {
+  app.post("/orders/:id/checkout", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req) => {
     const key = idempotencyKey(req);
     const order = await accessibleOrder(req);
     const input = parse(checkoutBody, req.body);
@@ -100,20 +100,20 @@ export function registerOrderRoutes(app: FastifyInstance, { config, services }: 
   });
 
   // Use a fresh Idempotency-Key for each new payment attempt; repeating a key repeats the same outcome.
-  app.post("/orders/:id/pay", { config: { access: anyUser } }, async (req) => {
+  app.post("/orders/:id/pay", { config: { access: anyUser, noAudit: "a shopper's own actions on their own cart and payment" } }, async (req) => {
     const key = idempotencyKey(req);
     const body = parse(payBody, req.body ?? {});
     return present(await orders.pay(key, (await accessibleOrder(req)).id, body.paymentMethod));
   });
 
-  app.post("/orders/:id/cancel", { config: { access: anyUser } }, async (req) => {
+  app.post("/orders/:id/cancel", { config: { access: anyUser, audit: { action: "order.cancel", subjectType: "order", subjectId: (_r, p) => p.id, summary: (_r, p) => `Cancelled order ${String(p.id).slice(-8)}`, details: (_r, p) => ({ refundDue: p.refundDue ?? null }) } } }, async (req) => {
     const key = idempotencyKey(req);
     const cancelled = await orders.cancel(key, (await accessibleOrder(req)).id);
     await usage.release(cancelled.id); // the coupon uses this order held go back to the pool
     return present(cancelled);
   });
 
-  app.post("/orders/:id/fulfill", { config: { access: staff } }, async (req) => {
+  app.post("/orders/:id/fulfill", { config: { access: staff, audit: { action: "order.ship", subjectType: "order", subjectId: (_r, p) => p.id, summary: (_r, p) => `Shipped order ${String(p.id).slice(-8)}` } } }, async (req) => {
     const key = idempotencyKey(req);
     return present(await orders.fulfill(key, (await accessibleOrder(req)).id));
   });
