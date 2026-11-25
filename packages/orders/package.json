@@ -1,11 +1,17 @@
 {
   "name": "@marketflow/orders",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit -p .", "test": "vitest run" },
-  "dependencies": { "@marketflow/concurrency": "*", "@marketflow/money": "*" },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@marketflow/concurrency": "*",
+    "@marketflow/money": "*"
+  },
   "devDependencies": {
     "@marketflow/inventory": "*",
     "fast-check": "^3.23.0",

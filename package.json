@@ -1,6 +1,6 @@
 {
   "name": "marketflow",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Transactional commerce and inventory engine with an analytics dashboard",
   "license": "MIT",
@@ -12,7 +12,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "e2e": "npm run e2e -w @marketflow/web"
+    "e2e": "npm run e2e -w @marketflow/web",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "engines": {
     "node": ">=22.13"

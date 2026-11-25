@@ -2,6 +2,9 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-11-21
+The first complete release: the whole back office and its staff dashboard.
 ### Added
 - Workspace scaffold, CI, Dependabot.
 - `@marketflow/money`: integer minor-unit money, half-even rounding, remainder allocation.
@@ -35,7 +38,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 - Promotions page: create, edit, pause, resume and delete (never-used only) promotions, with live usage and the discount each has given. Administrators change; staff read. Edits are queued so two administrators cannot overwrite each other.
 - Browser test suite (Playwright) with an automated accessibility scan and phone/tablet layout checks.
 
+- Audit trail: every staff and admin change is recorded (who, what, when, with old and new values); the database refuses to edit or delete entries; a test fails if a state-changing route is neither audited nor given a reason. Activity page for administrators.
+- Notifications: a bell showing what needs attention (stock, shipping, late purchases, promotions, the books), with per-person dismissals that clear when the problem does.
+
 ### Fixed
+- Editing a paused promotion turned it back on, putting it live to customers. It now stays paused.
+- Following a link from the notification panel could be cancelled by the panel closing during the click.
 - Contrast: secondary text, change percentages and primary buttons now meet the 4.5:1 text standard. Two buttons now have spoken names that contain their visible words.
 - Fast clicks on "Next" in the customer list are no longer undone by the search box's timer.
 - Paid orders keep their stock until shipped or cancelled; payment now checks the hold first and refuses before charging if it has lapsed (shipping used to fail for orders paid more than 15 minutes after checkout).
