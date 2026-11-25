@@ -191,6 +191,44 @@ CREATE TABLE outbox (
 );
 `,
   },
+  {
+    id: 6,
+    name: "audit trail and notification dismissals",
+    sql: `
+-- Who did what, and when. Entries can be added but never changed or removed: the database itself refuses.
+CREATE TABLE audit_log (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  at           TEXT NOT NULL,
+  actor_id     TEXT NOT NULL,
+  actor_email  TEXT NOT NULL,   -- kept here so an entry still makes sense if the account is ever removed
+  actor_role   TEXT NOT NULL,
+  action       TEXT NOT NULL,
+  subject_type TEXT NOT NULL,
+  subject_id   TEXT NOT NULL,
+  summary      TEXT NOT NULL,
+  details      TEXT NOT NULL DEFAULT '{}' CHECK (length(details) <= 8192),
+  request_id   TEXT,
+  request_key  TEXT
+);
+-- Repeating a request with the same idempotency key must not record the same change twice.
+CREATE UNIQUE INDEX idx_audit_replay ON audit_log (action, subject_id, request_key) WHERE request_key IS NOT NULL;
+CREATE INDEX idx_audit_subject ON audit_log (subject_type, subject_id);
+CREATE INDEX idx_audit_actor ON audit_log (actor_id);
+CREATE INDEX idx_audit_action ON audit_log (action);
+CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit log entries cannot be changed'); END;
+CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log
+BEGIN SELECT RAISE(ABORT, 'audit log entries cannot be deleted'); END;
+
+-- Alerts a person has dismissed. The alerts themselves are worked out from live data; only the dismissal is stored.
+CREATE TABLE notification_dismissals (
+  user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  key          TEXT NOT NULL,
+  dismissed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+`,
+  },
 ];
 
 /** Applies pending migrations in order, each in its own transaction. Returns the ids applied. */

@@ -284,4 +284,17 @@ export class SqliteAnalytics {
     const rows = this.db.prepare("SELECT promotion_id AS id, COUNT(*) AS n FROM promotion_usage GROUP BY promotion_id").all() as Row[];
     return Object.fromEntries(rows.map((r) => [String(r.id), num(r.n)]));
   }
+
+  /** Paid orders still waiting to be shipped, oldest first, with the moment each was paid. */
+  async unshippedOrders(currency: string, limit = 1000): Promise<Array<{ id: string; paidAt: Date }>> {
+    const rows = this.db
+      .prepare(
+        `SELECT o.id AS id, MIN(p.at) AS paid_at
+         FROM orders o JOIN journal_postings p ON p.ref = 'sale:' || o.id AND p.currency = ?
+         WHERE o.state = 'paid'
+         GROUP BY o.id ORDER BY paid_at ASC, o.rowid ASC LIMIT ?`,
+      )
+      .all(currency, limit) as Row[];
+    return rows.map((r) => ({ id: String(r.id), paidAt: new Date(String(r.paid_at)) }));
+  }
 }

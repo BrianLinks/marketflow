@@ -11,3 +11,4 @@ export * from "./settings-repository.js";
 export * from "./refund-stores.js";
 export * from "./ops-repository.js";
 export * from "./analytics.js";
+export * from "./audit-repository.js";
