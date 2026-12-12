@@ -25,7 +25,7 @@
     "@marketflow/pricing": "*",
     "@marketflow/refunds": "*",
     "@marketflow/storage": "*",
-    "fastify": "^5.12.7",
+    "fastify": "^5.12.8",
     "jose": "^6.2.12",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
