@@ -16,7 +16,7 @@
     "e2e:server": "tsx scripts/e2e-server.ts"
   },
   "dependencies": {
-    "@fastify/rate-limit": "^11.2.1",
+    "@fastify/rate-limit": "^11.3.0",
     "@marketflow/catalog": "*",
     "@marketflow/concurrency": "*",
     "@marketflow/inventory": "*",
