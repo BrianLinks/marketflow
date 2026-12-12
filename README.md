@@ -1,6 +1,12 @@
 # MarketFlow
 
-**A small shop's back office, built to be trusted with money.** MarketFlow runs the inventory, orders, discounts, refunds and books of an online shop, and gives the people who run it a dashboard to see what is happening and act on it. It runs entirely on your own machine: no paid services, no cloud account, and payments are simulated.
+MarketFlow is the back office of a small online shop: the part where stock, orders, discounts and refunds get sorted out, plus a dashboard to see how it's all going. It runs entirely on your own computer, with no paid services and no accounts to sign up for. Payments are simulated, so no real money moves.
+
+I built it to get the boring, important parts right. Money is stored as whole cents, so nothing rounds away. If you click "Ship" twice, the order ships once. When something is refunded, the books are checked against the payment records, and if they ever disagree, the dashboard tells you.
+
+**What it can't do yet:** there's no storefront for shoppers. The shopper side of the API works and is tested, but the pages for it aren't built.
+
+> **Licence:** this is source-available, not open source. You're welcome to read it and run it for 30 days to evaluate it. Copying it, using it in a product, or using it to train or evaluate models needs a commercial licence. See [LICENSING.md](LICENSING.md).
 
 ![The MarketFlow dashboard](docs/screenshots/01-overview.png)
 
@@ -127,6 +133,7 @@ To refresh the screenshots above after a design change: `$env:SCREENSHOTS = "1";
 | [Security policy](SECURITY.md) | How to report a problem, and what is and is not protected |
 | [Contributing](CONTRIBUTING.md) | How to change the code safely |
 | [Changelog](CHANGELOG.md) | What changed in each version |
+| [Licensing](LICENSING.md) | What a commercial licence covers, how it is priced, and how to check the quality before buying |
 
 ## Known limits
 
@@ -142,4 +149,4 @@ Each design note ends with its own list of known gaps.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 Brian Okoth. All rights reserved. MarketFlow is **source-available under an evaluation licence**: you may read the code and run it for up to 30 days to evaluate it. Anything else, including use in a product or for training or evaluating machine-learning models, needs a commercial licence. See [LICENSE](LICENSE) and [LICENSING.md](LICENSING.md).
