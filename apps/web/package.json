@@ -2,6 +2,8 @@
   "name": "@marketflow/web",
   "version": "1.0.0",
   "private": true,
+  "author": "Brian Okoth",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

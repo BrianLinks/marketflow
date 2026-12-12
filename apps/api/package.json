@@ -2,6 +2,8 @@
   "name": "@marketflow/api",
   "version": "1.0.0",
   "private": true,
+  "author": "Brian Okoth",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "src/index.ts",
   "scripts": {

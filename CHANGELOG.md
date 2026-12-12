@@ -2,6 +2,10 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Changed
+- Licence: replaced the placeholder MIT licence with a source-available evaluation licence (read and run for 30 days; commercial use, redistribution and use for training or evaluating models need a commercial licence). Added `LICENSING.md`.
+- Every package is marked `private` and declares its licence and author, so nothing can be published to the public npm registry by accident.
+- README opening rewritten in plain language.
 
 ## [1.0.0] - 2026-11-21
 The first complete release: the whole back office and its staff dashboard.

@@ -2,8 +2,9 @@
   "name": "marketflow",
   "version": "1.0.0",
   "private": true,
+  "author": "Brian Okoth",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Transactional commerce and inventory engine with an analytics dashboard",
-  "license": "MIT",
   "workspaces": [
     "packages/*",
     "apps/*"
