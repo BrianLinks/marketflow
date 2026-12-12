@@ -2,6 +2,8 @@
 
 Thank you for looking after this code. It handles money, so the rules below exist to keep changes safe.
 
+**About contributions:** MarketFlow is licensed commercially (see [LICENSING.md](LICENSING.md)). By sending a change you confirm that you have the right to, and agree that it may be included in the project under its licence, including in commercial licences. If in doubt, open an issue first.
+
 ## Set up
 
 ```powershell

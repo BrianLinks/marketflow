@@ -1,21 +1,59 @@
-MIT License
+MarketFlow Source Licence
 
-Copyright (c) 2026 Brian Okoth
+Copyright (c) 2026 Brian Okoth. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+"The Software" means everything in this repository: the source code, tests,
+documentation and screenshots, and the complete history of changes (every
+commit) that accompanies it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. WHAT YOU MAY DO
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+   You may read the Software, and you may run it on your own computer for up
+   to 30 days to evaluate it. That is all this licence gives you.
+
+2. WHAT YOU MAY NOT DO WITHOUT A COMMERCIAL LICENCE
+
+   (a) copy, publish, post, sell, rent, sublicense or otherwise distribute the
+       Software or any part of it, including its history of changes;
+   (b) use the Software, or any part of it, in a product, a service, a
+       business, or any work done for payment;
+   (c) modify it or make anything derived from it, except privately and only
+       during the evaluation in section 1;
+   (d) use the Software, or any part of it, to train, fine-tune, test or
+       evaluate a machine-learning model or any other automated system, or to
+       build a dataset, index or embedding from it;
+   (e) remove or change this notice.
+
+3. COMMERCIAL LICENCES
+
+   A commercial licence is a separate written agreement signed by the author.
+   Nothing in this repository grants one, and no email, message, issue or
+   conversation does either unless it says so in a signed agreement. See
+   LICENSING.md for how to ask for one.
+
+4. EARLIER REVISIONS
+
+   Earlier commits in this repository contain a licence file headed "MIT".
+   That text was a placeholder from before this project was licensed. This
+   licence replaces it for the Software as of the commit that added this file,
+   and for every copy of the Software obtained after that commit.
+
+5. THIRD-PARTY CODE
+
+   The packages listed in package-lock.json belong to their own authors and
+   are used under their own licences. This licence does not cover them.
+
+6. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT.
+   THE AUTHOR IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+   FROM THE SOFTWARE OR ITS USE. PAYMENTS IN THE SOFTWARE ARE SIMULATED AND IT
+   MUST NOT BE USED TO HANDLE REAL MONEY WITHOUT FURTHER WORK.
+
+7. ENDING
+
+   This licence ends automatically if you break it. If it ends, you must stop
+   using the Software and delete every copy you have.
+
+Contact: Brian Okoth, through GitHub (@BrianLinks).
